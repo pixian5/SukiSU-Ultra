@@ -1,4 +1,6 @@
-# HMA 对 Play 生效：关闭 `excludeSystemApps` 后 DEVCheck 更新提示消失
+# HMA 对 Play 生效：关闭 `excludeSystemApps` 后 DEVCheck 更新提示消失（**结论已被推翻，见 2150 文档**）
+
+> ⚠️ **更正**：后续实测 Play 重新拉取列表后，AccuBattery、DevCheck、TikTok 三个被屏蔽应用仍显示更新；本文「生效」的结论是 Play 缓存造成的假象。HMA 对 Play 实际无效，详见 [20261128-2150-HMA对Play实际无效](./20261128-2150-HMA对Play实际无效-更新列表仍显示3个应用-Claude-Opus-6.md)。
 
 - 时间：2026-11-28 21:45（GMT+8）
 - 设备：Redmi Note 10 5G，HMA（`com.tsng.hidemyapplist`）+ Vector 框架
