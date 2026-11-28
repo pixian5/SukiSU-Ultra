@@ -38,6 +38,16 @@ NotifyExpand: hooks installed
 - 模块已安装、启用，作用域为 `com.android.systemui`；
 - 待解锁后实测通知是否默认展开（截图时手机处于锁屏，无法自动解锁）。
 
+## 三·补充：第二轮调整
+
+第一版只在 `ExpandableNotificationRow` 上 Hook，日志显示 MIUI 根本不会以 `false` 调用 `setSystemExpanded` / `setExpanded`，只调了 `setExpandable(false)`。于是追加：
+
+- Hook `ExpandableNotificationRow.bind` 的 `after`，强制 `setExpanded(true)`；
+- Hook `NotificationStackScrollLayout.updateChild` 的 `after`，对 child 调 `setExpanded(true)`；
+- 继续保留 `setExpandable`、`setGroupExpanded` 的强制 true。
+
+`NotificationStackScrollLayout` 类已确认存在（日志 `found stack`），Hook 安装成功。
+
 ## 四、可能的问题
 
 - MIUI 的 SystemUI 如果重命名了 `ExpandableNotificationRow`，Hook 会失效，需要按日志调整类名；
