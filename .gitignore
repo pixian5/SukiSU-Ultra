@@ -35,3 +35,6 @@ __pycache__
 /camellian_eea_global_images_*/
 /build-susfs.log
 /build-susfs.rc
+
+# 构建产物
+tools/notify-expand/build/
