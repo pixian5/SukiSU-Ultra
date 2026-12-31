@@ -1,0 +1,43 @@
+# 麦芒 6（hi6250 / 4.4.23 / Android 8）刷 SukiSU-Ultra 的避坑经验
+
+## 设备与路线
+
+- 机型 HUAWEI 麦芒 6 `RNE-AL00`：hi6250（Kirin 659）、EMUI 8.0 / Android 8.0（SDK 26）、内核 `4.4.23`。
+- 没有现成包，只能自编 4.4 内核走 `builtin` 手动挂钩（参考上一轮可行性文档）。刷的是 `kernel` 分区（`mmcblk0p30`，24 MiB），`ramdisk`（`mmcblk0p31`）用原厂、`recovery_ramdisk`（`p32`）不动。
+- 这台机器 `fastboot flash` 返回 `Command not allowed`，且原厂 recovery 内 adbd 是 disabled、USB 只枚举 `0x107E` 无 adb —— **没有刷写/救砖通道**，每一步都要先备份。
+
+## 最大坑：旧 `/data` 会让新内核卡开机
+
+- 现象：换内核后 `adb` 在线，但 `system_server` 停在 D 状态、events 停在 `boot_progress_pms_scan_end`、`packages.xml`/`packages.list` 写完后不再推进（`/data/system/users/0` mtime 不变），屏幕停在「Your device is booting now...」。
+- 「清除 cache」无效；**恢复出厂设置（清 `/data`）后立刻正常开机**。
+- 结论：从 Magisk 时代带过来的 `/data` 不能给 SukiSU 内核复用，换内核时若一直卡在 pms scan 阶段，直接恢复出厂比在 recovery 里折腾快。
+
+## 管理器在 Android 8（API 26）的兼容性
+
+| 管理器版本 | 结果 | 原因 |
+| --- | --- | --- |
+| v4.3.0-r2 (41150，官方最新) | 启动即崩 | `res/animator/anim_splash_main.xml` 在 `objectAnimator` 内嵌 `<pathInterpolator>`，API 26 的 `AnimatorInflater` 报 `Unknown animator name: pathInterpolator` → `Resources$NotFoundException: drawable/ic_launcher_splash` |
+| SukiSU-Nova v3.0.0 (35000，包名 `com.sukisu.nova`) | 启动即崩 | `NoSuchMethodError: setNavigationBarContrastEnforced(Z)V in Landroid/view/Window`（高版本 AndroidX/Compose 在 API < 29 调高版本方法） |
+| **SukiSU v4.2.1 (40994，`lhy660/hlk-al00-research` release 1.5)** | **可用** | 证书 SHA-256 `947ae944…99eef` 与内核 `KSU_EXPECTED_HASH` 一致，包名 `com.sukisu.ultra`；首页/状态/安装页/超级用户列表正常，root 生效 |
+
+其余注意：
+
+- 内核只认**官方证书**签名（`KSU_EXPECTED_SIZE=0x35c` / `KSU_EXPECTED_HASH` 写死在 Kbuild；`dynamic_sig_fallback` 也只是「官方证书 + 任意包名」）。**不要试图重签自编管理器**，仓库里也没有官方 keystore。
+- 首页红条「需要更新管理器」不是故障：内核版本 13000 按 41150（4.3.0-r2）要求管理器 versionCode，40994 低于它就会一直红着；可用的 4.3.0-r2 与 Nova 在 API 26 都崩，只能忽略这条。
+- v4.2.1 在 API 26 的坑：
+  - 点超级用户列表里的 App 进详情页 → 闪退：`NoSuchMethodError: PackageInfo.getLongVersionCode()J`（API 28 才有）。
+  - App 申请 root 时管理器被拉起后停空白页：logcat 有 `KsuService: NoSuchMethodException: getAliveUsers []`。
+  - 因此「给普通 App 授权」还没走通；日志页、安装页、超级用户列表可用。
+
+## `allow_shell` / `adb root` 别抱期望
+
+- `kernel/core/init.c`：`CONFIG_KSU_DEBUG` 决定 `allow_shell` 默认值（没开则 false），权限 0 的 `module_param`，**运行期改不了**。
+- 管理器「安装 → 高级选项 → 总是给 shell 授予 Root 权限」只是 `InstallScreen.kt` 的本地状态，用于之后修补镜像时写 `allow_shell=1`，对已运行内核无效。
+- 没开 `CONFIG_KSU_DEBUG` 时 `adb shell su` = `su: not found`；`adb root` 因为 `ro.debuggable=0` 直接拒绝（SukiSU 的 `adb_root` 特性要 `LD_PRELOAD=/data/adb/ksu/lib/libadbroot.so`，实测 `setprop service.adb.root 1` 后 adbd 仍是 uid 2000）。
+- 也就是说：**没有 shell root 之前，能拿到 root 的只有管理器自己**（它的 root 服务以 uid 0 跑 `ksud`）。
+
+## 产物与判据
+
+- 在跑内核 `/Users/x/Doubao/chats/2026-12-31/new-chat-1/work/kernel_sukisu_4.4.23.img`（sha256 `5a1bac55…29ade5`，25,165,824 字节），`backup/rne-al00/` 有副本 + `SHA256SUMS.txt`。
+- 可用管理器 APK 同样存 `backup/rne-al00/SukiSU_v4.2.1_40994-release.apk`（sha256 `c7f69280…5f40ed`）。
+- 成功判据：重启后 `getprop sys.boot_completed=1`；管理器首页「工作中 / 版本 13000-6 / 钩子类型 Manual Hook」；logcat 有 `KernelSU: ksud::cli: command: Debug { command: Su ... }`、`Module { command: List }`。**不要用 `adb shell su` 判断成败**（见上）。

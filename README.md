@@ -10,6 +10,8 @@
 
 真机 root **已可用并验证通过**：自编 4.14 内核刷入 `boot_b` 后正常开机，管理器显示「工作中」，授权成功；12 个分区只读备份与精确回退件均已就位。
 
+另一台设备麦芒 6（RNE-AL00，hi6250 / 4.4.23 / Android 8）也已切换为 SukiSU-Ultra：恢复出厂清掉旧 `/data` 后自编内核正常开机，官方签名旧版管理器 v4.2.1 (40994) 显示「工作中」、root 生效；v4.3.0-r2 与 Nova 在 Android 8 会崩、v4.2.1 的 App 详情页/授权弹窗也不可用（`getLongVersionCode`、`getAliveUsers`），普通 App 授权与 shell root 还没走通，详见 [麦芒 6 成功记录](docs/20270101-0216-麦芒6RNE-AL00刷入SukiSU-Ultra成功与Android8管理兼容问题-Doubao.md)。
+
 本轮（2026-11-08 起）做了九件事：
 
 1. 把两处关键授权修复固化进仓库（厂商内核 `kernel/reboot.c` 钩子、模块侧 `dispatch.c` 默认 profile 回退），并接入 `integrate.py` 第 8、9 步；
@@ -43,6 +45,8 @@
 7. **处理 Google Play 崩溃弹窗（需授权）**：先在 root 管理器里禁用 PlayIntegrityFix 模块并重启，观察弹窗是否消失（完全可逆）；确认后再决定是否升级到支持当前 Google 服务版本的新版模块。禁用/升级都要写手机，需你明确授权；报告见 [定位记录](docs/20261115-1808-GooglePlay崩溃弹窗定位-Claude-Opus-6.md)。
 
 8. **把 root 授权改成永久（需授权）**：在管理器应用详情页先关掉「临时 root」开关并保存一次，再打开 root 开关保存；用 `ksud temporary-root status <uid>` 验证返回 `permanent` / `none`。这属于写手机，需你明确授权。原因见 [分析报告](docs/20261119-1915-root授权自动消失原因分析-Claude-Opus-6.md)。
+
+9. **麦芒 6（RNE-AL00）Android 8 管理兼容收尾**：找一个能在 API 26 正常打开 App 详情页/授权弹窗的官方签名管理器版本（或确认 4.3.0-r2 只剩 splash 的 `pathInterpolator` 问题）；要 shell root 需重编内核开 `CONFIG_KSU_DEBUG=y`（或 boot 配置 `allow_shell=1`），但当前没有 shell root，重刷通道未实测。详见 [麦芒 6 成功记录](docs/20270101-0216-麦芒6RNE-AL00刷入SukiSU-Ultra成功与Android8管理兼容问题-Doubao.md)。
 
 详细清单与验收标准：[docs/20261108-0101-下一步待实现-DeepSeek-V4.1-Flash.md](docs/20261108-0101-下一步待实现-DeepSeek-V4.1-Flash.md)
 

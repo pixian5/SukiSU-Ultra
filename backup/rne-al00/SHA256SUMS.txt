@@ -1,0 +1,2 @@
+5a1bac55d1111dffd4663535ae77d4fae0d4af7558e1b10c6a5cf45dab29ade5  kernel_sukisu_4.4.23.img
+c7f69280cf468e8415c585ff31f963d0147386831217a1e89b822afddc5f40ed  SukiSU_v4.2.1_40994-release.apk

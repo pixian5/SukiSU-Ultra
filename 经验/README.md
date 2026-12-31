@@ -11,5 +11,6 @@
 | [05-SukiSU集成与用户态链路.md](05-SukiSU集成与用户态链路.md) | 手动挂钩、通道申请、授权修复、能力边界 |
 | [06-仓库与文档管理.md](06-仓库与文档管理.md) | 分叉远程、文档规范、资产与提交纪律 |
 | [07-Google服务与完整性模块.md](07-Google服务与完整性模块.md) | 崩溃弹窗定位、PlayIntegrityFix 字段写入失败、只读排查清单 |
+| [08-麦芒6-hi6250-Android8刷SukiSU.md](08-麦芒6-hi6250-Android8刷SukiSU.md) | hi6250/4.4.23/Android 8 自编内核 builtin、旧 /data 卡开机、管理器版本兼容、allow_shell 限制 |
 
 使用建议：先读本目录，再按需跳到 `docs/` 的原始报告核对细节与校验值。
