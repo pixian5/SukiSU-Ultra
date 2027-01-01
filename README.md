@@ -12,7 +12,7 @@
 
 另一台设备麦芒 6（RNE-AL00，hi6250 / 4.4.23 / Android 8）也已切换为 SukiSU-Ultra：恢复出厂清掉旧 `/data` 后自编内核正常开机，官方签名旧版管理器 v4.2.1 (40994) 显示「工作中」、root 生效；v4.3.0-r2 与 Nova 在 Android 8 会崩、v4.2.1 的 App 详情页/授权弹窗也不可用（`getLongVersionCode`、`getAliveUsers`），普通 App 授权与 shell root 还没走通，详见 [麦芒 6 成功记录](docs/20270101-0216-麦芒6RNE-AL00刷入SukiSU-Ultra成功与Android8管理兼容问题-Doubao.md)。
 
-> 2027-01-01 后续：经管理器注入已拿到可用 shell root 并换装 UAPI6 `ksud`；但随后开启内核 `adb_root` 特性导致 adb shell 全体不可用（`LD_PRELOAD` 污染 adbd 子进程），当前待用户按「音量下×3」进安全模式后执行 `/data/local/tmp/r.sh` 恢复（回滚脚本已备好）；另已制定「回锁 bootloader 方案（仅方案未执行）」。详见 [事故复盘](docs/20270101-1100-麦芒6adb_root特性致adb-shell失效事故复盘与安全变更流程-Doubao.md)、[回锁方案](docs/20270101-1110-麦芒6RNE-AL00回锁bootloader方案-Doubao.md)。
+> 2027-01-01 后续：经管理器注入已拿到可用 shell root 并换装 UAPI6 `ksud`；但随后开启内核 `adb_root` 特性导致 adb shell 全体不可用（`LD_PRELOAD` 污染 adbd 子进程），当前待用户按「音量下×3」进安全模式后执行 `/data/local/tmp/r.sh` 恢复（回滚脚本已备好）；另已制定「回锁 bootloader 方案（仅方案未执行）」。**再解锁所需材料已固化**到本机 `~/rne-al00-recovery-kit/`（解锁码、原厂 24 分区、自编内核/Magisk ramdisk、APK、GhostLock、nvme 镜像与工具、脚本与一页纸 SOP，83 文件 SHA256 清单 + 4 项校验全过；解锁码明文不入库）。详见 [事故复盘](docs/20270101-1100-麦芒6adb_root特性致adb-shell失效事故复盘与安全变更流程-Doubao.md)、[回锁方案](docs/20270101-1110-麦芒6RNE-AL00回锁bootloader方案-Doubao.md)、[恢复工具包备份固化](docs/20270101-1120-麦芒6解锁恢复工具包备份固化-Doubao.md)。
 
 本轮（2026-11-08 起）做了九件事：
 
@@ -50,7 +50,7 @@
 
 9. **麦芒 6（RNE-AL00）Android 8 管理兼容收尾**：找一个能在 API 26 正常打开 App 详情页/授权弹窗的官方签名管理器版本（或确认 4.3.0-r2 只剩 splash 的 `pathInterpolator` 问题）；要 shell root 需重编内核开 `CONFIG_KSU_DEBUG=y`（或 boot 配置 `allow_shell=1`），但当前没有 shell root，重刷通道未实测。详见 [麦芒 6 成功记录](docs/20270101-0216-麦芒6RNE-AL00刷入SukiSU-Ultra成功与Android8管理兼容问题-Doubao.md)。
 
-10. **麦芒 6 收尾（2027-01-01，均待用户操作/拍板）**：① 待用户按音量下×3 进安全模式后执行 `adb shell su -c 'sh /data/local/tmp/r.sh'` 恢复 adb shell 并复验黄金基线；② 待用户拍板是否按[回锁 bootloader 方案](docs/20270101-1110-麦芒6RNE-AL00回锁bootloader方案-Doubao.md)执行（方案 A 回锁 / 方案 B 只去 root 不回锁）；未拍板前不动机器。
+10. **麦芒 6 收尾（2027-01-01，均待用户操作/拍板）**：① 待用户按音量下×3 进安全模式后执行 `adb shell su -c 'sh /data/local/tmp/r.sh'` 恢复 adb shell 并复验黄金基线；② 待用户拍板是否按[回锁 bootloader 方案](docs/20270101-1110-麦芒6RNE-AL00回锁bootloader方案-Doubao.md)执行（方案 A 回锁 / 方案 B 只去 root 不回锁）；未拍板前不动机器；③ 再解锁材料已固化到本机 `~/rne-al00-recovery-kit/`（`verify_kit.sh` 全过，见[备份固化记录](docs/20270101-1120-麦芒6解锁恢复工具包备份固化-Doubao.md)），尚缺异盘/云盘加密副本（待选目标）。
 
 详细清单与验收标准：[docs/20261108-0101-下一步待实现-DeepSeek-V4.1-Flash.md](docs/20261108-0101-下一步待实现-DeepSeek-V4.1-Flash.md)
 
