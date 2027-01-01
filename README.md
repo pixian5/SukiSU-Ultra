@@ -8,6 +8,8 @@
 
 ## 【当前开发进度】
 
+> 2027-01-02 00:06 更新（麦芒 6 Android 8 管理器修复落地）：自编管理器补齐缺失的 `arm64-v8a/libksud.so`（ksud 4.3.0-r2 / uapi 6）后，App Profile 页切换「超级用户」不再报「更新 App Profile 失败」；测试 App `com.test.rootreq` 在管理器手动开启开关后 `su -c id` 输出 `uid=0(root) ... context=u:r:ksu:s0`，授权记录写入 `/data/adb/ksu/.allowlist` 并连续跨两次重启生效，开机 `am_anr` 为 0。注意本分支无自动授权弹窗，需在管理器「超级用户」列表手动授权（未授权 App 执行 `/system/bin/su` 仍返回 ENOENT）。详见 [本轮修复记录](docs/20270102-0006-麦芒6Android8管理器兼容修复与普通App授权走通-Doubao.md)、[当前开发进度](docs/20270102-0006-当前开发进度-Doubao.md)。
+
 真机 root **已可用并验证通过**：自编 4.14 内核刷入 `boot_b` 后正常开机，管理器显示「工作中」，授权成功；12 个分区只读备份与精确回退件均已就位。
 
 另一台设备麦芒 6（RNE-AL00，hi6250 / 4.4.23 / Android 8）也已切换为 SukiSU-Ultra：恢复出厂清掉旧 `/data` 后自编内核正常开机，官方签名旧版管理器 v4.2.1 (40994) 显示「工作中」、root 生效；v4.3.0-r2 与 Nova 在 Android 8 会崩、v4.2.1 的 App 详情页/授权弹窗也不可用（`getLongVersionCode`、`getAliveUsers`），普通 App 授权还没走通，详见 [麦芒 6 成功记录](docs/20270101-0216-麦芒6RNE-AL00刷入SukiSU-Ultra成功与Android8管理兼容问题-Doubao.md)。
@@ -38,6 +40,8 @@
 详细进度：[docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md](docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md)、[SUSFS 移植与验证报告](docs/20261108-0210-SUSFS-v2.3.0移植与编译验证-DeepSeek-V4.1-Flash.md)、[可刷镜像构建与产物](docs/20261108-0250-SUSFS可刷镜像构建与产物-DeepSeek-V4.1-Flash.md)
 
 ## 【下一步待实现】
+
+> 2027-01-02 更新：按规则将本轮管理器源码修改归档为 `camellian-susfs-v0.0.7`（versionName `camellian-susfs-v0.0.7`、versionCode 41261），最终 APK 回填校验值；麦芒 6 剩余待办（KPM/SUSFS、硬件逐项实测、回锁未执行、可选的内核 `do_persistent_allow_list()` 稳健化）见 [下一步待实现清单](docs/20270102-0006-下一步待实现-Doubao.md)。本轮已确认：管理器 Android 8 详情页不再崩溃、普通 App 手动授权与重启持久化已走通。
 
 1. **刷机并真机验证（需用户明确说「刷机」）**：以 `camellian-susfs-v0.0.6` 发布页资产为准（先核对校验值）→ 确认管理器「工作中」、后台有 root 子进程、内核日志出现 `susfs is initialized! version: v2.3.0`、`ksud susfs status` 显示 `v2.3.0 / NON-GKI`、特性列表不再出现 `CONFIG_KSU_SUSFS_SUS_MAP`、四条不支持的命令明确报错，再用 Momo 复测隐藏效果。**不要用 `adb shell su` 判断成败**。若改刷 v0.0.5 的 1.4.2 路线，判据相应改为 `1.4.2 / NON-GKI`；
 2. **复现闭环**：已完成——`tools/camellian-susfs/patches/` 里有厂商内核树补丁、SukiSU 树补丁与编译配置快照，`config/ikconfig-v0.0.6-mainline.txt` 是从主线镜像里提取的出厂配置；实验变体源码单独放在 `patches/experimental-kallsyms-off/`。v0.0.5 那条路线的私有源码确认不可恢复，已结案并从候选除名；公开的等价 4.14 扩展接口实现已固化在 `tools/camellian-susfs/reference/4.14-extension-uapi/`，详见 [结案报告](docs/20261108-0930-v0.0.5源码缺失结案与公开替代实现-Claude-Opus-6.md)；

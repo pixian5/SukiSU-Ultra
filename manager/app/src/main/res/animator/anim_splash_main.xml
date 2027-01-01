@@ -2,31 +2,29 @@
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:ordering="together">
 
+    <!-- Android 8 的 AnimatorInflater 不支持内嵌 <pathInterpolator>，统一改用平台自带的减速插值器 -->
     <objectAnimator
         android:duration="480"
+        android:interpolator="@android:anim/decelerate_interpolator"
         android:propertyName="scaleX"
         android:valueFrom="0.78"
         android:valueTo="1.0"
-        android:valueType="floatType">
-        <pathInterpolator android:pathData="M 0.0,0.0 C 0.05,0.7 0.1,1.0 1.0,1.0" />
-    </objectAnimator>
+        android:valueType="floatType" />
 
     <objectAnimator
         android:duration="480"
+        android:interpolator="@android:anim/decelerate_interpolator"
         android:propertyName="scaleY"
         android:valueFrom="0.78"
         android:valueTo="1.0"
-        android:valueType="floatType">
-        <pathInterpolator android:pathData="M 0.0,0.0 C 0.05,0.7 0.1,1.0 1.0,1.0" />
-    </objectAnimator>
+        android:valueType="floatType" />
 
     <objectAnimator
         android:duration="480"
+        android:interpolator="@android:anim/decelerate_interpolator"
         android:propertyName="translateY"
         android:valueFrom="24.0"
         android:valueTo="0.0"
-        android:valueType="floatType">
-        <pathInterpolator android:pathData="M 0.0,0.0 C 0.05,0.7 0.1,1.0 1.0,1.0" />
-    </objectAnimator>
+        android:valueType="floatType" />
 
 </set>
