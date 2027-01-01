@@ -41,3 +41,20 @@
 - 在跑内核 `/Users/x/Doubao/chats/2026-12-31/new-chat-1/work/kernel_sukisu_4.4.23.img`（sha256 `5a1bac55…29ade5`，25,165,824 字节），`backup/rne-al00/` 有副本 + `SHA256SUMS.txt`。
 - 可用管理器 APK 同样存 `backup/rne-al00/SukiSU_v4.2.1_40994-release.apk`（sha256 `c7f69280…5f40ed`）。
 - 成功判据：重启后 `getprop sys.boot_completed=1`；管理器首页「工作中 / 版本 13000-6 / 钩子类型 Manual Hook」；logcat 有 `KernelSU: ksud::cli: command: Debug { command: Su ... }`、`Module { command: List }`。**不要用 `adb shell su` 判断成败**（见上）。
+
+## 2027-01-01 晚更新：新内核验收与动态管理器白名单
+
+- 华为云编译的新 `4.4.23` SukiSU-Ultra `builtin` 内核（`#1 SMP PREEMPT Fri Jan 1 16:39:10 CST 2027`）刷入 `mmcblk0p30` 后可正常开机；普通 adb shell 为 uid 2000 且 `LD_PRELOAD` 为空，`su -c id` 返回 uid 0 / `u:r:ksu:s0`（旧内核没有 shell root，此条以新内核为准）。
+- 新内核上管理器首次打开显示「内核上未检测到 SukiSU 驱动程序 / 不支持」，logcat 里 `ksud feature check/get` 报 `ksuctl failed: Operation not permitted (os error 1)`。内核日志为每次开机扫描管理器时反复出现 `open /data/app/com.sukisu.ultra-.../base.apk error.` + `Manager APK signature verification failed`；但 `ksud debug get-sign` 得到的 size=860、hash=`947ae944...99eef` 与 `kernel/Kbuild` 的 `KSU_EXPECTED_SIZE/HASH` 完全一致，**不要误判成证书或签名不匹配**，实际是内核 `ksu_filp_open_nonotify()`（提交 `609b7f7d` 引入）在 4.4 上打不开 APK。
+- 绕过办法：用动态管理器白名单登记官方证书，写入 `/data/adb/ksu/.dynamic_managers`（无需改源码、无需重签 APK）：
+
+```sh
+su -c '/data/adb/ksud manager add com.sukisu.ultra 860 947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef'
+su -c '/data/adb/ksud manager set-enabled true'
+su -c '/data/adb/ksud manager list'
+```
+
+  执行后强停重启管理器，首页恢复「工作中 / 版本 13000-6 / 1 超级用户 / 0 模块」，整机重启后仍「工作中」，且 `ksud feature check/get` 不再 EPERM。若清了 `/data` 或管理器包变化，需要重新登记。
+- `Kpm Version` 报 `Not a typewriter (os error 25)` 是 `CONFIG_KPM=n` 的预期结果，不是故障；`adb_root` 仍保持关闭（`.feature_config` 中为 0），别为了 adb root 再开它。
+- 每次重启后开机阶段会弹一次「system 进程无响应」，点「等待」即可恢复；`/data/anr/traces.txt` 显示 `system_server` 卡在 `NetworkPolicyManagerService.systemReady` 的 `CountDownLatch.await()`。不要把它当成 root 失败或 SukiSU 驱动故障；根因未定，需另行排查。
+- 超级用户列表页可用（显示「已授权 1 / 5 个应用」，Shell 为 ROOT，其余 UMOUNT）；v4.2.1 的 App 详情页 `getLongVersionCode` 与授权弹窗 `getAliveUsers` 兼容问题仍在，普通 App 授权和模块安装尚未实测。
