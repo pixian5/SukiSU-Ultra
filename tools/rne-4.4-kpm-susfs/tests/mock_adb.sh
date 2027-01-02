@@ -210,7 +210,7 @@ case "$cmd" in
                 echo "${MOCK_QTAGUID:-1}"
                 ;;
             "uname -a")
-                echo "${MOCK_UNAME:-Linux localhost 4.4.23 #1 SMP PREEMPT Sat Jan 2 13:47:57 +08 2027 aarch64 GNU/Linux}"
+                echo "${MOCK_UNAME:-Linux localhost 4.4.23 #1 SMP PREEMPT Sat Jan 2 22:34:40 CST 2027 aarch64 GNU/Linux}"
                 ;;
             "pm path com.sukisu.ultra.a8")
                 echo "package:/data/app/com.sukisu.ultra.a8-abc/base.apk"

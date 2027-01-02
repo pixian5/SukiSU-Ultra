@@ -3,13 +3,13 @@
 # 默认只读取诊断信息并生成本地报告；加 --with-hello 才会把测试 KPM 推到 /data/local/tmp、加载并卸载。
 # 用法: postflash_check_rne.sh [--with-hello]
 # 环境变量: ADB=/path/to/adb  OUT_DIR=~/rne-rebuild-flash
-#           EXPECT_BANNER='Sat Jan 2 13:47:57 +08 2027'（置空可跳过 banner 匹配）
+#           EXPECT_BANNER='Sat Jan 2 22:34:40 CST 2027'（置空可跳过 banner 匹配）
 set -uo pipefail
 
 ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
 OUT_DIR="${OUT_DIR:-$HOME/rne-rebuild-flash}"
 REPRO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-EXPECT_BANNER="${EXPECT_BANNER-Sat Jan 2 13:47:57 +08 2027}"
+EXPECT_BANNER="${EXPECT_BANNER-Sat Jan 2 22:34:40 CST 2027}"
 HELLO_KPM="${HELLO_KPM:-$REPRO_ROOT/kpm/dev-hello/hello.kpm}"
 HELLO_SHA="040e1e229dfb440c6cb041d0bb7bfb7cad20d494f3472bfa68b6facf4be1298b"
 WITH_HELLO=0
@@ -45,7 +45,7 @@ if [ ! -x "$ADB" ] && ! command -v "$ADB" >/dev/null 2>&1; then
     die "找不到 adb: $ADB"
 fi
 STATE="$(adb_out get-state || true)"
-[ "$STATE" = "device" ] || die "ADB 设备未在线（get-state=$STATE）"
+[ "$STATE" = "device" ] || die "ADB 设备未在线（get-state=${STATE}）"
 
 mkdir -p "$OUT_DIR"
 TS="$(date +%Y%m%d-%H%M%S)"
@@ -133,7 +133,7 @@ if [ "$WITH_HELLO" = "1" ]; then
                 LOAD_OUT="$(rsh "/data/adb/ksud kpm load /data/local/tmp/hello.kpm")"
                 LOAD_RC=$?
                 echo "kpm_load=$LOAD_OUT"
-                [ "$LOAD_RC" -eq 0 ] && ok "KPM load 命令成功" || bad "KPM load 命令失败（rc=$LOAD_RC）"
+                [ "$LOAD_RC" -eq 0 ] && ok "KPM load 命令成功" || bad "KPM load 命令失败（rc=${LOAD_RC}）"
                 LIST2="$(rsh "/data/adb/ksud kpm list" || true)"
                 echo "$LIST2"
                 if echo "$LIST2" | grep -q 'kpm-hello-demo'; then
@@ -147,7 +147,7 @@ if [ "$WITH_HELLO" = "1" ]; then
                 UNLOAD_OUT="$(rsh "/data/adb/ksud kpm unload kpm-hello-demo")"
                 UNLOAD_RC=$?
                 echo "kpm_unload=$UNLOAD_OUT"
-                [ "$UNLOAD_RC" -eq 0 ] && ok "KPM unload 命令成功" || bad "KPM unload 命令失败（rc=$UNLOAD_RC）"
+                [ "$UNLOAD_RC" -eq 0 ] && ok "KPM unload 命令成功" || bad "KPM unload 命令失败（rc=${UNLOAD_RC}）"
                 LIST_AFTER_UNLOAD="$(rsh "/data/adb/ksud kpm list" || true)"
                 echo "kpm_list_after_unload:"
                 echo "$LIST_AFTER_UNLOAD"
@@ -167,11 +167,11 @@ say "6. SUSFS 状态"
 SUSFO="$(rsh "/data/adb/ksud susfs status" 2>&1 || true)"
 echo "$SUSFO"
 if echo "$SUSFO" | grep -qi 'unsupported\|No such file\|not found\|ENOTTY\|Not a typewriter'; then
-    bad "SUSFS 状态命令返回不可用/错误"
+    warn "SUSFS 状态命令返回不可用（非 SUSFS 基线属预期）"
 elif [ -n "$SUSFO" ]; then
     ok "SUSFS 状态命令有输出"
 else
-    bad "SUSFS 状态命令无输出"
+    warn "SUSFS 状态命令无输出（非 SUSFS 基线属预期）"
 fi
 SV="$(rsh "/data/adb/ksud susfs version" 2>&1 || true)"
 echo "susfs_version=$SV"
@@ -197,7 +197,7 @@ echo "boot_anr_count=$ANR"
 if [ "$ANR" = "0" ]; then
     ok "logcat events 中 am_anr 计数为 0"
 else
-    bad "logcat events 中 am_anr 计数为 $ANR，请人工查看事件"
+    bad "logcat events 中 am_anr 计数为 ${ANR}，请人工查看事件"
 fi
 
 say "验收汇总"

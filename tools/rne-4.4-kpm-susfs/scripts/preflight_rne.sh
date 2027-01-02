@@ -11,8 +11,8 @@ EXPECTED_PART="/dev/block/mmcblk0p30"
 OUT_DIR="${OUT_DIR:-$HOME/rne-rebuild-flash}"
 REPRO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-NEW_SHA="aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2"
-QTAGUID_SHA="5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce"
+NEW_SHA="7d8ac54022b8ddc557bb095b06fe714a8aa243befdb81ae369067b45d76eeac6"
+EMERGENCY_SHA="a596708fc00acce67fa3849fe1377f9d75460ef40e4bea8421bfd284f5e9b2c6"
 STOCK_SHA="a673eb2f1178b2fcfaed8aeefc369480903f770c0a549723c67b9cd6e0a7a056"
 APK_SHA="4a9f95758ae12036f4baaf19ede0dc822dd62a1cb75be2434de557f9d44c240d"
 PART_SIZE="25165824"
@@ -64,8 +64,8 @@ say "0. 本地刷机材料预检"
 if [ "${SKIP_LOCAL_CHECK:-0}" = "1" ]; then
     warn "已设置 SKIP_LOCAL_CHECK=1，跳过本地刷机材料检查（仅用于自动化测试）"
 else
-    check_local_file "$OUT_DIR/kernel_sukisu_4.4.23-kpm-susfs.img" "$NEW_SHA" "新内核镜像" "$PART_SIZE"
-    check_local_file "$OUT_DIR/kernel_sukisu_4.4.23-qtaguid.img" "$QTAGUID_SHA" "qtaguid 回滚镜像" "$PART_SIZE"
+    check_local_file "$OUT_DIR/kernel_sukisu_4.4.23-qtaguid-fixedsrc.img" "$NEW_SHA" "正式修复版内核镜像" "$PART_SIZE"
+    check_local_file "$OUT_DIR/kernel_sukisu_4.4.23-qtaguid-nofallback.img" "$EMERGENCY_SHA" "应急修补版回退镜像" "$PART_SIZE"
     check_local_file "$OUT_DIR/kernel_stock.img" "$STOCK_SHA" "原厂回滚镜像" "$PART_SIZE"
     check_local_file "$OUT_DIR/SukiSU_A8_camellian-susfs-v0.0.7_41261-release.apk" "$APK_SHA" "A8 管理器 APK" "11002540"
     if [ -f "$REPRO_ROOT/kpm/dev-hello/hello.kpm" ]; then
@@ -80,7 +80,7 @@ if ! command -v "$ADB" >/dev/null 2>&1 && [ ! -x "$ADB" ]; then
     die "找不到 adb: $ADB"
 fi
 STATE="$(adb_out get-state || true)"
-[ "$STATE" = "device" ] || die "ADB 设备未在线（get-state=$STATE）；请先连接手机并确认 adb devices"
+[ "$STATE" = "device" ] || die "ADB 设备未在线（get-state=${STATE}）；请先连接手机并确认 adb devices"
 ok "ADB 设备在线"
 "$ADB" devices -l 2>/dev/null | tr -d '\r' || true
 
@@ -93,8 +93,8 @@ VB="$(adb_out shell getprop ro.boot.verifiedbootstate || true)"
 echo "model=$MODEL boot_completed=$BOOT release=$RELEASE sdk=$SDK flash_locked=$LOCK verifiedbootstate=$VB"
 [ "$MODEL" = "RNE-AL00" ] && ok "机型 RNE-AL00" || bad "机型不符: $MODEL"
 [ "$BOOT" = "1" ] && ok "系统已启动完成" || bad "系统未启动完成: $BOOT"
-[ "$RELEASE" = "8.0.0" ] && ok "Android 8.0.0" || warn "Android 版本为 $RELEASE（预期 8.0.0）"
-[ "$SDK" = "26" ] && ok "SDK 26" || warn "SDK 为 $SDK（预期 26）"
+[ "$RELEASE" = "8.0.0" ] && ok "Android 8.0.0" || warn "Android 版本为 ${RELEASE}（预期 8.0.0）"
+[ "$SDK" = "26" ] && ok "SDK 26" || warn "SDK 为 ${SDK}（预期 26）"
 
 say "2. 普通 adb shell / root 通道 / adb_root 风险检查"
 SHELL_ID="$(adb_out shell id || true)"
@@ -135,7 +135,7 @@ QCTRL="$(rsh "test -e /proc/net/xt_qtaguid/ctrl && echo yes" || true)"
 say "4. kernel 分区与动态管理器检查"
 PART_REAL="$(rsh "readlink -f $PART" || true)"
 echo "kernel_part=$PART_REAL"
-[ "$PART_REAL" = "$EXPECTED_PART" ] && ok "kernel 分区路径严格匹配 $EXPECTED_PART" || bad "kernel 分区路径异常: '$PART_REAL'（期望 $EXPECTED_PART）"
+[ "$PART_REAL" = "$EXPECTED_PART" ] && ok "kernel 分区路径严格匹配 $EXPECTED_PART" || bad "kernel 分区路径异常: '$PART_REAL'（期望 ${EXPECTED_PART}）"
 SECT="$(rsh "cat /sys/block/mmcblk0/mmcblk0p30/size" || true)"
 echo "sectors=$SECT"
 [ "$SECT" = "$SECTORS" ] && ok "kernel 分区 49152 扇区（24 MiB）" || bad "kernel 分区扇区数异常: $SECT"
@@ -173,12 +173,12 @@ if [ "$PART_REAL" = "$EXPECTED_PART" ] && [ "$SECT" = "$SECTORS" ]; then
     if [ "$BSIZE" = "$PART_SIZE" ]; then
         ok "kernel 备份大小正确（24 MiB）"
     else
-        bad "kernel 备份大小异常: $BSIZE（期望 $PART_SIZE）"
+        bad "kernel 备份大小异常: ${BSIZE}（期望 ${PART_SIZE}）"
     fi
-    if [ "$BSHA" = "$QTAGUID_SHA" ]; then
-        ok "当前 kernel 为已知可启动 qtaguid 基线"
+    if [ "$BSHA" = "$NEW_SHA" ] || [ "$BSHA" = "$EMERGENCY_SHA" ]; then
+        ok "当前 kernel 为已知可启动基线（正式修复版/应急版）"
     else
-        bad "当前 kernel 不是已知可启动 qtaguid 基线: $BSHA"
+        bad "当前 kernel 不是已知可启动基线: $BSHA"
     fi
     fi
 else

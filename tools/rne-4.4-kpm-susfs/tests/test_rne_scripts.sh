@@ -36,7 +36,7 @@ MOCK_DIR="$T" ADB="$MOCK" OUT_DIR="$T/out" SKIP_LOCAL_CHECK=1 \
   bash "$ROOT/scripts/preflight_rne.sh" > "$T/out.txt" 2>&1
 RC=$?
 if [ "$RC" -ne 0 ] && grep -q PREFLIGHT_FAIL "$T/out.txt" && \
-   grep -q '当前 kernel 不是已知可启动 qtaguid 基线' "$T/out.txt" && \
+   grep -q '当前 kernel 不是已知可启动基线' "$T/out.txt" && \
    ! grep -q PREFLIGHT_OK "$T/out.txt"; then
     pass "preflight 拦截非基线备份哈希"
 else
@@ -257,6 +257,19 @@ for CASE in load unload residual; do
         fail "postflash hello $CASE 未被拦截 rc=$RC"; tail -45 "$T/out.txt"
     fi
 done
+
+# ---------------------------------------------------------------- 15. postflash 非 SUSFS 基线不误报失败
+T="$TMP/postflash_no_susfs"
+mkdir -p "$T/out"
+MOCK_DIR="$T" ADB="$MOCK" OUT_DIR="$T/out" MOCK_BAD_SUSFS=1 \
+  bash "$ROOT/scripts/postflash_check_rne.sh" > "$T/out.txt" 2>&1
+RC=$?
+if [ "$RC" -eq 0 ] && grep -q POSTFLASH_OK "$T/out.txt" && \
+   grep -q 'SUSFS 状态命令返回不可用（非 SUSFS 基线属预期）' "$T/out.txt"; then
+    pass "postflash 非 SUSFS 基线只告警不失败"
+else
+    fail "postflash 非 SUSFS 基线被误判失败 rc=$RC"; tail -40 "$T/out.txt"
+fi
 
 # ---------------------------------------------------------------- 11. verify.sh 可在无 kptools 的 Mac 上静态校验
 T="$TMP/verify_ok"

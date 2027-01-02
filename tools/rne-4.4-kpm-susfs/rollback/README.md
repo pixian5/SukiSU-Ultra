@@ -1,16 +1,18 @@
 # 麦芒 6（RNE-AL00）刷写与回滚清单
 
-> 本目录只保存镜像与 APK 文件，**本包不会自动刷写手机**。所有写入手机的操作必须由用户在明确授权后手动执行。当前手机使用的已知可启动内核是 `kernel_sukisu_4.4.23-qtaguid.img`；本轮新镜像 `kernel_sukisu_4.4.23-kpm-susfs.img` **尚未经过真机启动验证**。
+> 本目录只保存镜像与 APK 文件，**本包不会自动刷写手机**。所有写入手机的操作必须由用户在明确授权后手动执行。当前手机运行且已连续两次重启验证的是源码修复正式版 `kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（SHA-256 `7d8ac540...`）；`kernel_sukisu_4.4.23-kpm-susfs.img` 仍为**已证实启动失败**的实验镜像。
 >
-> **2027-01-02 21:55 更新**：`kernel_sukisu_4.4.23-kpm-susfs.img` 已真机验证**启动失败**（无 USB/ADB、落 eRecovery），未定位根因前不要再次刷入；`kernel_sukisu_4.4.23-qtaguid.img`（`5abcdad0...`）在工厂重置后 `/data/app` 仅剩单个应用的 F2FS 内联目录上会触发 `fb_actor → is_manager_apk` 自死锁导致开机卡死（源码已修复，见 `docs/20270102-2155-*`）。当前手机实际运行的是在 qtaguid 基线上做 4 字节修补的应急恢复镜像 `kernel_sukisu_4.4.23-qtaguid-nofallback.img`（25,165,824 B，SHA-256 `a596708fc00acce67fa3849fe1377f9d75460ef40e4bea8421bfd284f5e9b2c6`，位于 `/Users/x/rne-rebuild-flash/`，禁用官方签名回退扫描但保留动态管理器白名单）。另外，裸 fastboot 协议 `download` + `flash:kernel` 已验证可写 `kernel` 分区，见 `docs/20270102-2102-*`。
+> **2027-01-02 22:40 更新**：在华为云 AI 开发者空间（8 核）用已修复源码重编并打包正式修复版 `kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（25,165,824 B，SHA-256 `7d8ac54022b8ddc557bb095b06fe714a8aa243befdb81ae369067b45d76eeac6`，位于 `/Users/x/rne-rebuild-flash/`），已备份并刷入 `mmcblk0p30`，回读一致；连续两次重启 `sys.boot_completed=1`、`system_server` 正常、签名回退扫描已注册且不再死锁、root/qtaguid/A8 动态管理器正常。原应急版 `kernel_sukisu_4.4.23-qtaguid-nofallback.img`（`a596708f...`）仍可作为备用回退。`kernel_sukisu_4.4.23-kpm-susfs.img`（`aefdb584...`）已真机验证启动失败（无 USB/ADB、落 eRecovery），未定位根因前不要再次刷入；`kernel_sukisu_4.4.23-qtaguid.img`（`5abcdad0...`）在小 `/data/app` F2FS 内联目录上会触发 `fb_actor → is_manager_apk` 自死锁导致开机卡死，不再作为首选回退。裸 fastboot 协议 `download` + `flash:kernel` 已验证可写 `kernel` 分区，见 `docs/20270102-2102-*`。
 
 ## 一、文件与校验值
 
 | 文件 | 大小（字节） | SHA-256 | 用途 |
 | --- | ---: | --- | --- |
-| `kernel_sukisu_4.4.23-kpm-susfs.img` | 25,165,824 | `aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2` | 本轮最终 kernel 分区镜像（KernelPatch 4.4 加固版：SukiSU + KPM + SUSFS + QTAGUID + Bastet） |
+| `kernel_sukisu_4.4.23-qtaguid-fixedsrc.img` | 25,165,824 | `7d8ac54022b8ddc557bb095b06fe714a8aa243befdb81ae369067b45d76eeac6` | **当前正式修复版**（8 核华为云重编，源码修复 F2FS 内联目录死锁，保留签名回退扫描；裸 Image SHA-256 `e84ed3df...`） |
+| `kernel_sukisu_4.4.23-qtaguid-nofallback.img` | 25,165,824 | `a596708fc00acce67fa3849fe1377f9d75460ef40e4bea8421bfd284f5e9b2c6` | 应急 4 字节修补备用回退版（可启动，禁用签名回退扫描） |
+| `kernel_sukisu_4.4.23-kpm-susfs.img` | 25,165,824 | `aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2` | 已证实真机启动失败的实验镜像（未定位根因前不要再刷） |
 | `Image-kp` | 37,138,000 | `135ea71b1115e5478aa3ded0302bf7ac6edbf33dbaaacf7e84a12a2c102f6d4f` | 注入 KernelPatch 后的裸内核 `Image`（调试/重新打包用） |
-| `kernel_sukisu_4.4.23-qtaguid.img` | 25,165,824 | `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce` | **已知可启动基线**，用于回滚；仅 QTAGUID 修复、无 KPM/SUSFS |
+| `kernel_sukisu_4.4.23-qtaguid.img` | 25,165,824 | `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce` | 旧 qtaguid 基线（小 `/data/app` 会触发已修复死锁，不建议再用于回滚） |
 | `kernel_stock.img` | 25,165,824 | `a673eb2f1178b2fcfaed8aeefc369480903f770c0a549723c67b9cd6e0a7a056` | 原厂 kernel 分区镜像（最终回退） |
 | `SukiSU_A8_camellian-susfs-v0.0.7_41261-release.apk` | 11,002,540 | `4a9f95758ae12036f4baaf19ede0dc822dd62a1cb75be2434de557f9d44c240d` | 自编 Android 8 管理器 APK（包名 `com.sukisu.ultra.a8`，versionCode 41261） |
 
@@ -18,7 +20,7 @@
 
 ```bash
 cd rollback
-shasum -a 256 kernel_sukisu_4.4.23-kpm-susfs.img Image-kp kernel_sukisu_4.4.23-qtaguid.img kernel_stock.img SukiSU_A8_camellian-susfs-v0.0.7_41261-release.apk
+shasum -a 256 kernel_sukisu_4.4.23-qtaguid-fixedsrc.img kernel_sukisu_4.4.23-qtaguid-nofallback.img kernel_sukisu_4.4.23-kpm-susfs.img kernel_sukisu_4.4.23-qtaguid.img kernel_stock.img SukiSU_A8_camellian-susfs-v0.0.7_41261-release.apk
 ```
 
 新镜像结构静态校验：
@@ -63,7 +65,7 @@ cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs/scripts
 
 ## 四、刷入后的验收与诊断
 
-`preflight_rne.sh` 将 kernel 解析路径必须严格等于 `/dev/block/mmcblk0p30`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在，以及备份 SHA-256 等于已知可启动基线 `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce` 作为硬门禁；任何一项不满足均输出 `PREFLIGHT_FAIL` 并退出，不应继续刷写。`postflash_check_rne.sh` 不带参数是默认只读模式；`--with-hello` 会对手机执行 push/load/unload，不属于只读操作。
+`preflight_rne.sh` 将 kernel 解析路径必须严格等于 `/dev/block/mmcblk0p30`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在，以及备份 SHA-256 等于已知可启动基线（正式修复版 `7d8ac540...` 或应急版 `a596708f...`）作为硬门禁；任何一项不满足均输出 `PREFLIGHT_FAIL` 并退出，不应继续刷写。`postflash_check_rne.sh` 不带参数是默认只读模式（默认 banner `Sat Jan 2 22:34:40 CST 2027`，非 SUSFS 基线对 SUSFS 检查只告警不失败）；`--with-hello` 会对手机执行 push/load/unload，不属于只读操作。
 
 重启后等待 `sys.boot_completed=1`，默认执行只读验收（仅查询设备并在本地生成报告，不向手机推送或加载模块）。`--with-hello` 是有手机写操作的 KPM 冒烟模式：会推送 `hello.kpm`、加载并卸载模块，且检查卸载命令返回码和卸载后列表；任一失败或模块残留都会使验收失败。报告保存到 `~/rne-rebuild-flash/postflash_<时间>.txt`。
 
@@ -78,7 +80,7 @@ cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs/scripts
 ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 "$ADB" shell getprop sys.boot_completed
 "$ADB" shell uname -a
-# 预期包含: 4.4.23 #1 SMP PREEMPT Sat Jan 2 13:47:57 +08 2027
+# 预期包含: 4.4.23 #1 SMP PREEMPT Sat Jan 2 22:34:40 CST 2027
 
 "$ADB" shell "su -c id"
 "$ADB" shell "su -c 'cat /proc/self/attr/current'"
@@ -107,14 +109,21 @@ SUSFS 检查：管理器 SUSFS 页或 `ksud susfs status` 预期显示 v2.4.0 �
 
 ### 场景 1：新内核能正常开机，但存在功能异常/验收失败
 
-在能开机且有 root 通道的情况下，用相同脚本刷回已知可启动的 qtaguid 基线（或原厂）：
+在能开机且有 root 通道的情况下，用相同脚本刷回当前已知可启动的正式修复版（或原厂）：
 
 ```bash
 cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs/scripts
-./flash_kernel_rne.sh /Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-qtaguid.img \
-  5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce
+./flash_kernel_rne.sh /Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-qtaguid-fixedsrc.img \
+  7d8ac54022b8ddc557bb095b06fe714a8aa243befdb81ae369067b45d76eeac6
 # 脚本回读校验通过后
 adb reboot
+```
+
+若怀疑正式修复版自身异常，可改刷应急修补版（同样需过脚本回读校验）：
+
+```bash
+./flash_kernel_rne.sh /Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-qtaguid-nofallback.img \
+  a596708fc00acce67fa3849fe1377f9d75460ef40e4bea8421bfd284f5e9b2c6
 ```
 
 如需刷回原厂内核：
@@ -126,7 +135,7 @@ adb reboot
 
 （`kernel_stock.img` 与 `~/rne-al00-recovery-kit/stock/nv_backup_rne_al00/kernel.img` 是同一份原厂镜像。）
 
-刷回 qtaguid 后验收：`net.qtaguid_enabled=1`、根目录 `/proc/net/xt_qtaguid` 恢复、无开机 system ANR、root 与动态管理器正常、管理器显示「工作中」。
+刷回正式修复版后验收：`sys.boot_completed=1`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 恢复、无开机 system ANR、root 与动态管理器正常、管理器显示「工作中」；建议连续重启两次确认不再出现 `system_server` 死锁。
 
 ### 场景 2：新内核卡开机/无法启动
 

@@ -14,9 +14,9 @@
 | `scripts/verify.sh` | 最终镜像静态自检：大小、gzip 解压、kptools `patched=true`、4.4 legacy 字符串 |
 | `scripts/pack_kernel_rne.py` | 复用原厂 `ANDROID!` 头/AVB0 块的 kernel 分区镜像打包脚本 |
 | `scripts/flash_kernel_rne.sh` | 麦芒 6 kernel 分区安全写入脚本：预检、确认 `adb_root` 未启用、备份当前 kernel、push 后手机端哈希校验、dd 写入、回读校验；不自动重启 |
-| `scripts/preflight_rne.sh` | 刷前只读预检（本地材料哈希/大小 + 真机机型/root/qtaguid/`adb_root`/分区/动态管理器检查）并用 `adb exec-out` 流式备份当前 kernel 到 `$OUT_DIR/kernel_preflight_<TS>.img`；只有分区解析严格等于 `/dev/block/mmcblk0p30` 且扇区数为 49152 才备份；qtaguid 属性为 1、ctrl 节点存在且备份 SHA-256 等于已知可启动基线 `5abcdad0...d3bce` 才可能输出 `PREFLIGHT_OK` |
-| `scripts/postflash_check_rne.sh` | 默认只读验收（banner、root 上下文、qtaguid、KPM/SUSFS 状态、ANR 计数），只查询设备并在本地生成报告；`--with-hello` 为写手机模式，会推送、加载、卸载 `hello.kpm` 并验证卸载结果；报告落盘到 `$OUT_DIR/postflash_<TS>.txt` |
-| `tests/test_rne_scripts.sh` + `tests/mock_adb.sh` | 不接触真机的 mock adb 回归测试（20 项：预检/刷写/回读不一致/刷后验收/`adb_root` 拦截/分区路径与 qtaguid 硬门禁/hello 加载卸载失败/`verify.sh` macOS 兼容等） |
+| `scripts/preflight_rne.sh` | 刷前只读预检（本地材料哈希/大小 + 真机机型/root/qtaguid/`adb_root`/分区/动态管理器检查）并用 `adb exec-out` 流式备份当前 kernel 到 `$OUT_DIR/kernel_preflight_<TS>.img`；只有分区解析严格等于 `/dev/block/mmcblk0p30` 且扇区数为 49152 才备份；qtaguid 属性为 1、ctrl 节点存在且备份 SHA-256 等于正式修复版 `7d8ac540...` 或应急版 `a596708f...` 才可能输出 `PREFLIGHT_OK` |
+| `scripts/postflash_check_rne.sh` | 默认只读验收（当前正式版默认 banner `Sat Jan 2 22:34:40 CST 2027`、root 上下文、qtaguid、KPM/SUSFS 状态、ANR 计数；非 SUSFS 基线对 SUSFS 检查只告警不失败），只查询设备并在本地生成报告；`--with-hello` 为写手机模式，会推送、加载、卸载 `hello.kpm` 并验证卸载结果；报告落盘到 `$OUT_DIR/postflash_<TS>.txt` |
+| `tests/test_rne_scripts.sh` + `tests/mock_adb.sh` | 不接触真机的 mock adb 回归测试（21 项：预检/刷写/回读不一致/刷后验收/`adb_root` 拦截/分区路径与 qtaguid 硬门禁/hello 加载卸载失败/非 SUSFS 基线只告警/`verify.sh` macOS 兼容等） |
 | `tools/` | `bc` 占位（HZ=100 预生成 timeconst）、signkernel 占位证书与脚本 |
 | `kpm/dev-hello/` | 最小 KPM 测试模块源码与已编译 `hello.kpm`（16 KB，SHA-256 `040e1e22...`） |
 | `rollback/` | 已知可启动 qtaguid 镜像、原厂 stock、本轮新镜像、Image-kp、SukiSU 管理器 APK，以及刷入/验收/回滚说明 `rollback/README.md`（大文件不提交 git 仓库，仅在本地产物包内） |
@@ -46,7 +46,7 @@ bash scripts/verify.sh "$WORK/out/kernel_sukisu_4.4.23-kpm-susfs.img"
 
 ## 关键构建事实
 
-- 内核实测可启动基线：`4.4.23 #3` QTAGUID 修复内核（`rollback/kernel_sukisu_4.4.23-qtaguid.img`，SHA-256 `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce`）。
+- 当前真机验证可启动基线：正式修复版 `kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（25,165,824 B，SHA-256 `7d8ac54022b8ddc557bb095b06fe714a8aa243befdb81ae369067b45d76eeac6`，已连续两次重启通过；应急版 `a596708f...` 保留作备用）；旧 `kernel_sukisu_4.4.23-qtaguid.img`（`5abcdad0...`）在小 `/data/app` 内联目录上存在已修复的死锁，不再作为首选回退。
 - 本轮最终镜像：`kernel_sukisu_4.4.23-kpm-susfs.img`，25,165,824 B，SHA-256 `aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2`；裸 `Image-kp` SHA-256 `135ea71b1115e5478aa3ded0302bf7ac6edbf33dbaaacf7e84a12a2c102f6d4f`。
 - 未注入 KP 的裸 Image：`e9c681b82052670924d91bf2e0bc12ea2a47093327641eb4eaadd571ac72803e`。
 - 最终配置确认：`CONFIG_KSU=y`、`CONFIG_KPM=y`、`CONFIG_KSU_SUSFS=y` 及 SUSFS 全部 11 项（SUS_PATH/SUS_MOUNT/SUS_KSTAT/SPOOF_UNAME/ENABLE_LOG/HIDE_KSU_SUSFS_SYMBOLS/SPOOF_CMDLINE_OR_BOOTCONFIG/OPEN_REDIRECT/PRIORITY_UID_FILTER/SUS_MAP），`CONFIG_NETFILTER_XT_MATCH_QTAGUID=y`、`CONFIG_HUAWEI_BASTET=y`；`CONFIG_KSU_DEBUG=n`、`CONFIG_KSU_FEATURE_ADBROOT=n`。
@@ -73,11 +73,11 @@ bash scripts/verify.sh "$WORK/out/kernel_sukisu_4.4.23-kpm-susfs.img"
 
 ## 刷入、验收与回滚
 
-`preflight_rne.sh` 将 kernel 解析路径必须严格等于 `/dev/block/mmcblk0p30`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在，以及备份哈希等于 `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce` 作为硬门禁；任何一项不满足均输出 `PREFLIGHT_FAIL` 并退出，不应继续刷写。`postflash_check_rne.sh` 不带参数是默认只读模式；`--with-hello` 会对手机执行 push/load/unload，不属于只读操作。
+`preflight_rne.sh` 将 kernel 解析路径必须严格等于 `/dev/block/mmcblk0p30`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在，以及备份哈希等于正式修复版 `7d8ac540...` 或应急版 `a596708f...` 作为硬门禁；任何一项不满足均输出 `PREFLIGHT_FAIL` 并退出，不应继续刷写。`postflash_check_rne.sh` 不带参数是默认只读模式；`--with-hello` 会对手机执行 push/load/unload，不属于只读操作。
 
 完整步骤、校验值、刷后诊断命令与三个回滚场景见 [rollback/README.md](rollback/README.md)。核心边界：
 
-- 当前手机已知可启动基线为 `rollback/kernel_sukisu_4.4.23-qtaguid.img`；`rollback/kernel_sukisu_4.4.23-kpm-susfs.img` **未刷入、未做真机启动验证**。
+- 当前手机已知可启动基线为 `rollback/kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（已真机两次重启验证）；`rollback/kernel_sukisu_4.4.23-kpm-susfs.img` **已证实真机启动失败，未定位根因前勿刷**。
 - 所有写入手机的操作必须由用户明确授权；`scripts/flash_kernel_rne.sh` 只负责在已开机系统上通过 root 通道写入 kernel 分区，写完不自动重启。
 - 若新内核无法启动且 adb 不可用，由于该机 `fastboot flash` 被禁止且原厂 recovery adbd 禁用，脚本无法远程回滚；需按既有恢复工具包/线下救砖流程恢复原厂 `kernel_stock.img`。
 

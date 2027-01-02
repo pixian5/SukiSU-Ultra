@@ -125,3 +125,12 @@ su -c '/data/adb/ksud manager list'
 - **本轮当前运行镜像**：`/Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-qtaguid-nofallback.img`，SHA-256 `a596708fc00acce67fa3849fe1377f9d75460ef40e4bea8421bfd284f5e9b2c6`；裸修补 Image SHA-256 `36fdc95a...c028d22`。原 qtaguid 基线 `5abcdad0...` 在小 `/data/app` inline 目录机器上重启必触发本死锁，不要当最终回退版。
 - **门禁提醒**：`preflight_rne.sh` 当前硬编码要求备份哈希等于 `5abcdad0...`，对当前 `a596708f...` 会按设计报 FAIL；`postflash_check_rne.sh` 默认 banner 只适配 kpm-susfs 构建，当前基线需显式覆盖 `EXPECT_BANNER` 或置空。
 - **`CONFIG_KSU_SUSFS=n` 重编基线时**：`pkg_observer.c:24` 调用 `susfs_parse_priority_app_strings()` 早于文件末尾的空桩定义，会报隐式声明错误，需将空桩原型前移。
+
+## 2027-01-02 22:40 更新：华为云 DevStation 8 核重编正式修复版与刷入验收经验
+
+- **华为云 AI 开发者空间（DevStation）临时容器重编 4.4 内核的完整阻塞清单**：需 `dnf install -y bison flex dtc cpio hostname openssl-devel`；旧树 `certs/Makefile` 的 `$(srctree)/../../build/tools/signkernel/extract-cert` 要替换为 `scripts/extract-cert`，手工 `gcc -O2 -o scripts/extract-cert scripts/extract-cert.c -lcrypto -lssl` 并复制到 `$OUT/scripts/extract-cert`；`device_kernel.config` 含 `CONFIG_MODULE_SIG=y` 会走华为签名分支报 `certs/signing_key.pem`，必须在 `$OUT/.config` 禁用 `MODULE_SIG`、`MODULE_SIG_ALL`、`MODULE_SIG_FORCE`、`MODULE_SIG_KEY` 后重跑 `olddefconfig`；编译命令 `make O="$OUT" ARCH=arm64 KCFLAGS=-fcommon -j8 Image`，本次耗时 264 秒。
+- **DevStation 临时容器会话有时限**：本次约 3 小时倒计时；临时容器销毁后产物和源码都不可用，产物要尽早下载到本机并校验。资源管理器批量下载会生成 `~/Downloads/shell压缩包.zip`，解包后核对 `SHA256SUMS-fixedsrc`；下载中的 `.tmp` 未改名完成前不要当作完成。
+- **toybox `dd` 不支持 `conv=fsync`**：手机上带 `conv=fsync` 会报 `dd: conv option disabled` 且返回非零；本次回读及时发现仍是旧哈希。正确写法是 `dd if=... of=/dev/block/mmcblk0p30 bs=4096 count=6144` 后单独 `sync`，再用 `dd` 回读整个分区比对 SHA-256。**写入后不核对回读绝不重启。**
+- **修复后的 `fb_actor` 验证判据**：正式版 dmesg 应出现 `KernelSU: sig_fallback: registered <addr>` 与 `Manager APK signature verification failed for .../apk`，同时 `system_server` 保持 `S` 状态、`sys.boot_completed=1`；后者日志证明扫描在 F2FS 内联目录上退出 `iterate_dir()` 后正常完成了候选校验。
+- **macOS Bash 3.2 中文标点变量陷阱**：`"$VAR（期望..."` 这类变量后紧跟全角括号/逗号的写法在 macOS 自带 Bash 3.2 下会把多字节字符并入变量名，报 `VAR?: unbound variable`；脚本里变量后接中文标点一律写 `${VAR}`。同时 `postflash_check_rne.sh` 对非 SUSFS 基线的 SUSFS 检查应只 WARN，不能硬失败；默认 `EXPECT_BANNER` 要随正式版更新为 `Sat Jan 2 22:34:40 CST 2027`。
+- **当前正式基线**：`kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（SHA-256 `7d8ac540...`，裸 Image `e84ed3df...`）已连续两次重启验证并作为 `preflight_rne.sh` 默认接受基线（应急版 `a596708f...` 也接受）；`kernel_sukisu_4.4.23-qtaguid.img`（`5abcdad0...`）在小 `/data/app` 内联目录上必触发已修复的死锁，不要再作首选回退；`kpm-susfs` 仍禁刷。
