@@ -100,4 +100,10 @@ cd /Users/x/code/SukiSU-Ultra
 - 该差异是已证实的构建配置漂移，但尚不能证明是 kpm-susfs 启动失败的唯一根因；未重新编译/刷入旧 `kernel_sukisu_4.4.23-kpm-susfs.img`（`aefdb584...`），它继续禁刷。重编时必须用修正后的 `config/final.config` 从干净输出目录构建并核对配置自检。
 
 
+## 2027-01-02 23:58 kpm-susfs 配置修正版重编结果（未刷入）
+
+- 在华为云 DevStation 8 核 aarch64 openEuler 容器中用修正后的 `config/final.config` 重编成功：裸 `Image` 39,735,240 B，SHA-256 `a975b6ea1eb3dfc6abca03c30ee6ef70a98c0feee542eca225c4846abc366e4f`；`Image-kp` 39,529,792 B，SHA-256 `7054f7fb3dc4aa2a67fc0526377541f44df902e7be905f7d0a8e7112743ec480`；最终 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 25,165,824 B，SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`；banner `Linux version 4.4.23 ... #2 SMP PREEMPT Sat Jan 2 23:38:26 CST 2027`；`kptools -l` 为 `patched=true`、`kpimg version=0xe00`。
+- 产物已取回 `/Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 并核对 SHA-256；**尚未刷入手机、尚未真机验证**，不能视为可启动版本，也不要覆盖或混淆旧失败镜像 `kernel_sukisu_4.4.23-kpm-susfs.img`（`aefdb584...`）。
+- 复现注意事项：容器内应用补丁后曾出现 `dynamic_sig_fallback.c` 缺 `ksu_sig_fallback_init/exit` 定义，手工追加后才链接通过，后续需复核干净源码树补丁应用；DevStation 原生 kptools 须先 `make clean`、安装 `zlib-devel` 后用 `CC=gcc -j8` 重编；取回二进制需走 `gzip+base64` 文本分片，不能直接用按 UTF-8 返回的 `/api/files/content`。
+
 > 仓库内 `SHA256SUMS` 仅覆盖随仓库提交的文件；`rollback/` 下的 `*.img`、`Image-kp`、`*.apk` 因体积不入 git，其 SHA-256 见 `rollback/README.md` 与本文件“最终镜像关键校验值”表（云主机原始包内 `SHA256SUMS` 覆盖全部 25 个文件）。

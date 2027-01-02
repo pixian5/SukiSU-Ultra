@@ -156,3 +156,10 @@ su -c '/data/adb/ksud manager list'
 - **华为旧 `certs/Makefile` 的 `huawei_signing_key.pem` 分支直接 `cp` PEM 文件**：`tools/signkernel/signing_key.x509` 是 `CN=rne-local-build` 的 PEM 占位证书，不是 DER；配合 `CONFIG_MODULE_SIG_FORCE=y` 会让 stock vendor 模块被拒。自定义内核构建应关闭 `CONFIG_MODULE_SIG`（本项目 qtaguid 基线即如此），并在 `build_kernel.sh` 配置自检中硬性检查 `# CONFIG_MODULE_SIG is not set`。
 - **不要把配置缺陷当唯一根因**：当前可启动内核里 `pn547.ko` 也因 `module_layout` CRC 不匹配加载失败却仍能开机，因此上述配置修复是必要卫生措施，但不能宣称已解决 kpm-susfs 「无 USB/ADB、落 eRecovery」的根因；在重编并验证前旧 `aefdb584...` 镜像继续禁刷。
 - **静态反汇编小结论**：`Image` vs `Image-kp` 只有 Image 头首条 branch 与 image_size 字节变化，kpimg 追加在末尾；`paging_init` 在 4.4 编译后帧为 `stp x29,x30,[sp,#-144]!`（0x90），而 kpimg 的 `start()` 硬编码 0x280 恢复的是 kpimg 自身 `_paging_init` 的栈帧（不同函数），不要仅凭数字不同误判。后续若候选仍失败，用只开 KPM/只注入最小 kpimg 的二分构建或早期串口/pstore 日志定位。
+
+## 2027-01-02 23:58 更新：kpm-susfs 配置修正版重编与 DevStation 取回经验
+
+- **DevStation 是 aarch64 容器，但上传的 KernelPatch 源码 tar 自带 x86_64 对象与旧 `kptools`**：直接 `make` 会因时间戳显示 `Nothing to be done` 不重编，运行时 `Exec format error`。必须先 `make -C tools clean`，`dnf install -y zlib-devel` 后 `make CC=gcc -j8` 生成 `ARM aarch64` 静态二进制，再执行 `kptools -p` 注入。
+- **DevStation 文件接口 `/api/files/content?path=...` 对二进制按 UTF-8 文本返回，会损坏文件**：25,165,824 B 的 `.img` 下回来变成 37,172,795 B 且哈希不匹配。可靠取回方式是容器内 `gzip -c -9 image.img | base64 -w0`，按 4 MiB 分成文本分片，`tab.download` 同源 API URL 下载各分片到 Mac 后拼接 `base64 -D | gunzip`，最后核对 SHA-256 与容器一致（`bbd3bcec...`）。
+- **容器补丁应用需核对关键新增函数**：本次应用 `kpm.patch` 后 `drivers/kernelsu/extension/dynamic_sig_fallback.c` 缺 `ksu_sig_fallback_init/exit` 定义导致链接失败，手工追加后才编译通过；仓库 `patches/hi6250-4.4.23-sukisu-kpm-susfs.patch` 本身包含这两个函数，下次应从干净源码树复核补丁是否完整应用、把该一致性做成构建门禁。
+- **本次产物基线**：`kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 25,165,824 B、SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`（banner `Sat Jan 2 23:38:26 CST 2027`、`kptools patched=true`），已存 `/Users/x/rne-rebuild-flash/`；**未刷入**，仅作为待授权候选，旧 `aefdb584...` 仍禁刷。

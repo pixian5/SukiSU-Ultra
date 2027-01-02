@@ -8,6 +8,8 @@
 
 ## 【当前开发进度】
 
+> 2027-01-02 23:58 更新（麦芒 6 kpm-susfs 配置修正版重编与产物取回）：在华为云 DevStation 8 核 aarch64 容器用修正后的 `final.config`（`CONFIG_MODULE_SIG` 与 `CONFIG_SYSTEM_DATA_VERIFICATION` 关闭）完成 hi6250 4.4.23 内核 `Image` 编译、KernelPatch 注入与 `kernel` 分区镜像打包，banner `Sat Jan 2 23:38:26 CST 2027`，`kptools -l` 确认 `patched=true`。新候选 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img`（25,165,824 B，SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`；裸 Image `a975b6ea...`，Image-kp `7054f7fb...`）已取回 `/Users/x/rne-rebuild-flash/` 并完成本地哈希校验。**本轮未重启、未关机、未刷入手机**；新候选尚未验证，旧 `aefdb584...` 镜像继续禁刷。`VERSION` 升至 `0.0.17`。详见 [重编记录](docs/20270102-2358-麦芒6kpm-susfs配置修正版重编与产物取回-Doubao.md)、[当前开发进度](docs/20270102-2358-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2358-下一步待实现-Doubao.md)。
+
 > 2027-01-02 23:05 更新（麦芒 6 kpm-susfs 启动失败静态审计与配置修正）：对比手机 `/proc/config.gz` 与 `tools/rne-4.4-kpm-susfs/config/final.config`，发现已失败的 kpm-susfs 镜像开启了 `CONFIG_MODULE_SIG=y/FORCE/ALL`、`CONFIG_MODULE_SIG_KEY="huawei_signing_key.pem"` 与 `CONFIG_SYSTEM_DATA_VERIFICATION=y`，而当前可启动正式修复版基线均关闭；云主机产物内嵌的是 `rne-local-build` 本地占位 PEM 证书，配合 `MODULE_SIG_FORCE=y` 会拒绝 stock vendor 模块。已将 `final.config` 对齐关闭两项并在 `build_kernel.sh` 增加配置硬门禁，shell 回归增至 `PASS=22 FAIL=0`，`VERSION` 升至 `0.0.16`。该差异是已证实构建缺陷，但尚不能证明是 kpm-susfs 启动早期失败的唯一根因（当前基线 `pn547.ko` 也 CRC 不匹配但可启动）；未重新编译/刷入 kpm-susfs，旧 `aefdb584...` 镜像继续禁刷。详见 [审计记录](docs/20270102-2305-麦芒6kpm-susfs启动失败静态审计与配置修正-Doubao.md)、[当前开发进度](docs/20270102-2305-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2305-下一步待实现-Doubao.md)。
 
 > 2027-01-02 22:55 更新（麦芒 6 硬件只读巡检脚本与真机结果）：新增 `tools/rne-4.4-kpm-susfs/scripts/hardware_check_rne.sh`，只读检查相机枚举、蓝牙服务、AudioService/音频流、Wi-Fi 连接与 VALIDATED、qtaguid 流量计数、SIM 与电池；真机输出 `HARDWARE_CHECK_OK`（`FAIL=0 WARN=4`），报告 `/Users/x/rne-rebuild-flash/hardware_20270102-225511.txt`。已确认 2 个摄像头设备（前/后）与华为相机包、蓝牙服务与系统包、`STREAM_MUSIC`/`STREAM_VOICE_CALL` 可读、Wi-Fi 已连 `wlan0` 且有 IPv4/IPv6/默认路由/VALIDATED、qtaguid 启用且 wlan0 有非零统计、电池 100%；WARN 为实际拍照、蓝牙配对/输出、扬声器出声与 SIM 未插（`READY,ABSENT`）的人工项。`VERSION` 升至 `0.0.15`。详见 [本轮记录](docs/20270102-2255-麦芒6硬件只读巡检脚本与真机结果-Doubao.md)、[当前开发进度](docs/20270102-2255-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2255-下一步待实现-Doubao.md)。
@@ -58,6 +60,8 @@
 详细进度：[docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md](docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md)、[SUSFS 移植与验证报告](docs/20261108-0210-SUSFS-v2.3.0移植与编译验证-DeepSeek-V4.1-Flash.md)、[可刷镜像构建与产物](docs/20261108-0250-SUSFS可刷镜像构建与产物-DeepSeek-V4.1-Flash.md)
 
 ## 【下一步待实现】
+
+> 2027-01-02 23:58 更新：kpm-susfs 配置修正版候选已编出并取回本机（`kernel_sukisu_4.4.23-kpm-susfs-sigfix.img`，`bbd3bcec...`），**尚未刷入验证**；下一步由用户决定是否在安全窗口按既有备份/预检/回滚流程验证，同时复核容器补丁应用漏 `ksu_sig_fallback_init/exit` 定义的问题以保证一键复现；若新候选仍失败，转串口/pstore 或二分构建定位根因。旧 `aefdb584...` 继续禁刷。详见 [下一步待实现](docs/20270102-2358-下一步待实现-Doubao.md)。
 
 > 2027-01-02 23:05 更新：已定位 kpm-susfs 配置与可启动基线的模块签名差异并修正配置/加硬门禁（`VERSION 0.0.16`）。下一步在快速环境用修正配置重编 kpm-susfs 候选，并继续做根因二分/日志定位；旧 `aefdb584...` 镜像禁刷。用户已确认硬件人工项「这些都可以」。详见 [下一步待实现](docs/20270102-2305-下一步待实现-Doubao.md)。
 
