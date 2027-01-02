@@ -305,5 +305,39 @@ else
     fail "kpm-susfs 配置仍启用模块签名或系统数据验证"
 fi
 
+# ---------------------------------------------------------------- 17. build_kernel.sh 补丁完整性门禁
+BUILD="$ROOT/scripts/build_kernel.sh"
+PATCHFILE="$ROOT/patches/hi6250-4.4.23-sukisu-kpm-susfs.patch"
+HUNK_OK=0
+if python3 - "$PATCHFILE" <<'PY'
+import pathlib, re, sys
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+for i, line in enumerate(lines):
+    if line.endswith('b/drivers/kernelsu/extension/dynamic_sig_fallback.c'):
+        m = re.match(r'@@ -0,0 \+1,(\d+) @@', lines[i + 1])
+        if not m:
+            sys.exit(1)
+        n = int(m.group(1))
+        j = i + 2
+        c = 0
+        while j < len(lines) and lines[j].startswith('+'):
+            c += 1
+            j += 1
+        sys.exit(0 if n == c == 265 else 1)
+sys.exit(1)
+PY
+then HUNK_OK=1; fi
+if grep -Fq 'PATCH GUARD FAILED' "$BUILD" && \
+   grep -Fq '*.rej' "$BUILD" && \
+   grep -Fq 'void __init ksu_sig_fallback_init(void)' "$BUILD" && \
+   grep -Fq 'void __exit ksu_sig_fallback_exit(void)' "$BUILD" && \
+   grep -Fq '+void __init ksu_sig_fallback_init(void)' "$PATCHFILE" && \
+   grep -Fq '+void __exit ksu_sig_fallback_exit(void)' "$PATCHFILE" && \
+   [ "$HUNK_OK" = "1" ]; then
+    pass "build_kernel.sh 补丁完整性门禁存在且补丁函数/hunk 行数一致"
+else
+    fail "build_kernel.sh 缺少补丁完整性门禁或补丁函数/hunk 行数不一致"
+fi
+
 printf '\n===== summary: PASS=%d FAIL=%d =====\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

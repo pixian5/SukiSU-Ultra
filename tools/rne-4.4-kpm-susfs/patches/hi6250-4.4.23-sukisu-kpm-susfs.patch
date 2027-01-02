@@ -1859,7 +1859,7 @@
 +#endif /* __KSU_H_EXTENSION_DYNAMIC_MANAGER */
 --- /dev/null
 +++ b/drivers/kernelsu/extension/dynamic_sig_fallback.c
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,265 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Signature-fallback manager crown.

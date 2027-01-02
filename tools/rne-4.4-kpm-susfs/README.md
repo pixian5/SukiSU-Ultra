@@ -18,7 +18,7 @@
 | `scripts/hardware_check_rne.sh` | 麦芒 6 只读硬件/基础功能巡检：读取机型/启动状态、相机设备枚举与相机包、蓝牙服务与开关状态、AudioService 音量流、Wi-Fi 连接/路由/VALIDATED、qtaguid 非零流量计数、SIM 状态与电池；不修改设置、不推文件、不启动界面；实际拍照/蓝牙配对/扬声器出声/SIM 通话等人工项以 WARN 标明；报告落盘 `$OUT_DIR/hardware_<TS>.txt` |
 | `scripts/preflight_rne.sh` | 刷前只读预检（本地材料哈希/大小 + 真机机型/root/qtaguid/`adb_root`/分区/动态管理器检查）并用 `adb exec-out` 流式备份当前 kernel 到 `$OUT_DIR/kernel_preflight_<TS>.img`；只有分区解析严格等于 `/dev/block/mmcblk0p30` 且扇区数为 49152 才备份；qtaguid 属性为 1、ctrl 节点存在且备份 SHA-256 等于正式修复版 `7d8ac540...` 或应急版 `a596708f...` 才可能输出 `PREFLIGHT_OK` |
 | `scripts/postflash_check_rne.sh` | 默认只读验收（当前正式版默认 banner `Sat Jan 2 22:34:40 CST 2027`、root 上下文、qtaguid、KPM/SUSFS 状态、ANR 计数；非 SUSFS 基线对 SUSFS 检查只告警不失败），只查询设备并在本地生成报告；`--with-hello` 为写手机模式，会推送、加载、卸载 `hello.kpm` 并验证卸载结果；报告落盘到 `$OUT_DIR/postflash_<TS>.txt` |
-| `tests/test_rne_scripts.sh` + `tests/mock_adb.sh` | 不接触真机的 mock adb 回归测试（21 项：预检/刷写/回读不一致/刷后验收/`adb_root` 拦截/分区路径与 qtaguid 硬门禁/hello 加载卸载失败/非 SUSFS 基线只告警/`verify.sh` macOS 兼容等） |
+| `tests/test_rne_scripts.sh` + `tests/mock_adb.sh` | 不接触真机的 mock adb 回归测试（23 项：预检/刷写/回读不一致/刷后验收/`adb_root` 拦截/分区路径与 qtaguid 硬门禁/hello 加载卸载失败/非 SUSFS 基线只告警/`verify.sh` macOS 兼容/配置与补丁完整性门禁等） |
 | `tests/test_fastboot_recover.py` | 裸 fastboot 恢复脚本离线单元测试（10 项：镜像大小/SHA 校验、响应解析含真机十进制 `OKAY471859200\x00`、首包重试、错误分区/短镜像/拒绝 flash 防护、CLI dry-run） |
 | `tools/` | `bc` 占位（HZ=100 预生成 timeconst）、signkernel 占位证书与脚本 |
 | `kpm/dev-hello/` | 最小 KPM 测试模块源码与已编译 `hello.kpm`（16 KB，SHA-256 `040e1e22...`） |
@@ -102,8 +102,14 @@ cd /Users/x/code/SukiSU-Ultra
 
 ## 2027-01-02 23:58 kpm-susfs 配置修正版重编结果（未刷入）
 
-- 在华为云 DevStation 8 核 aarch64 openEuler 容器中用修正后的 `config/final.config` 重编成功：裸 `Image` 39,735,240 B，SHA-256 `a975b6ea1eb3dfc6abca03c30ee6ef70a98c0feee542eca225c4846abc366e4f`；`Image-kp` 39,529,792 B，SHA-256 `7054f7fb3dc4aa2a67fc0526377541f44df902e7be905f7d0a8e7112743ec480`；最终 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 25,165,824 B，SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`；banner `Linux version 4.4.23 ... #2 SMP PREEMPT Sat Jan 2 23:38:26 CST 2027`；`kptools -l` 为 `patched=true`、`kpimg version=0xe00`。
+- 在华为云 DevStation 8 核 aarch64 openEuler 容器中用修正后的 `config/final.config` 重编成功：裸 `Image` 39,529,792 B，SHA-256 `a975b6ea1eb3dfc6abca03c30ee6ef70a98c0feee542eca225c4846abc366e4f`；`Image-kp` 39,759,440 B，SHA-256 `7054f7fb3dc4aa2a67fc0526377541f44df902e7be905f7d0a8e7112743ec480`；最终 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 25,165,824 B，SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`；banner `Linux version 4.4.23 ... #2 SMP PREEMPT Sat Jan 2 23:38:26 CST 2027`；`kptools -l` 为 `patched=true`、`kpimg version=0xe00`。
 - 产物已取回 `/Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 并核对 SHA-256；**尚未刷入手机、尚未真机验证**，不能视为可启动版本，也不要覆盖或混淆旧失败镜像 `kernel_sukisu_4.4.23-kpm-susfs.img`（`aefdb584...`）。
 - 复现注意事项：容器内应用补丁后曾出现 `dynamic_sig_fallback.c` 缺 `ksu_sig_fallback_init/exit` 定义，手工追加后才链接通过，后续需复核干净源码树补丁应用；DevStation 原生 kptools 须先 `make clean`、安装 `zlib-devel` 后用 `CC=gcc -j8` 重编；取回二进制需走 `gzip+base64` 文本分片，不能直接用按 UTF-8 返回的 `/api/files/content`。
+
+## 2027-01-03 00:17 补丁 hunk 行数修复与构建门禁
+
+- 复核发现 `patches/hi6250-4.4.23-sukisu-kpm-susfs.patch` 中 `dynamic_sig_fallback.c` 的新文件 hunk 头写为 `@@ -0,0 +1,256 @@`，实际新增行 265 行；GNU `patch` 只应用前 256 行，截掉末尾的 `ksu_sig_fallback_init/exit` 定义，导致干净源码树构建链接失败。已将 hunk 头修正为 `@@ -0,0 +1,265 @@`；在干净源码树复测 `PATCH_RC=0`、无 `.rej/.orig`、文件 265 行且含 207/212 行两个函数。
+- `scripts/build_kernel.sh` 应用补丁后新增硬门禁：发现 `*.rej`/`*.orig` 立即失败，并检查 `dynamic_sig_fallback.c` 含 `ksu_sig_fallback_init/exit` 与 `candidate_path`；回归测试增至 23 项（`PASS=23 FAIL=0`）。
+- 上一轮候选镜像 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img`（`bbd3bcec...`）未改变、仍未刷入；`verify.sh` 静态校验通过（`VERIFY_OK`）。
 
 > 仓库内 `SHA256SUMS` 仅覆盖随仓库提交的文件；`rollback/` 下的 `*.img`、`Image-kp`、`*.apk` 因体积不入 git，其 SHA-256 见 `rollback/README.md` 与本文件“最终镜像关键校验值”表（云主机原始包内 `SHA256SUMS` 覆盖全部 25 个文件）。

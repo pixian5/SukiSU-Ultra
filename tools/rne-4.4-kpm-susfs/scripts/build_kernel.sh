@@ -25,6 +25,21 @@ if [ ! -f "$SRC/.repro_ready" ]; then
     mkdir -p "$SRC"
     tar -xzf "$SRC_TAR" -C "$SRC" --strip-components=1
     patch -p1 -d "$SRC" --forward < "$REPRO_ROOT/patches/hi6250-4.4.23-sukisu-kpm-susfs.patch"
+    # 补丁完整性硬门禁：避免中断/异常应用后留下部分文件仍继续编译（历史上曾漏掉动态签名回退初始化函数）
+    if find "$SRC" \( -name '*.rej' -o -name '*.orig' \) -print -quit | grep -q .; then
+        echo "PATCH GUARD FAILED: patch left .rej/.orig files" >&2
+        exit 1
+    fi
+    FALLBACK_C="$SRC/drivers/kernelsu/extension/dynamic_sig_fallback.c"
+    for guard in \
+        'void __init ksu_sig_fallback_init(void)' \
+        'void __exit ksu_sig_fallback_exit(void)' \
+        'candidate_path'; do
+        grep -Fq "$guard" "$FALLBACK_C" || {
+            echo "PATCH GUARD FAILED: missing in dynamic_sig_fallback.c: $guard" >&2
+            exit 1
+        }
+    done
     touch "$SRC/.repro_ready"
 fi
 

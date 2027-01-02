@@ -163,3 +163,9 @@ su -c '/data/adb/ksud manager list'
 - **DevStation 文件接口 `/api/files/content?path=...` 对二进制按 UTF-8 文本返回，会损坏文件**：25,165,824 B 的 `.img` 下回来变成 37,172,795 B 且哈希不匹配。可靠取回方式是容器内 `gzip -c -9 image.img | base64 -w0`，按 4 MiB 分成文本分片，`tab.download` 同源 API URL 下载各分片到 Mac 后拼接 `base64 -D | gunzip`，最后核对 SHA-256 与容器一致（`bbd3bcec...`）。
 - **容器补丁应用需核对关键新增函数**：本次应用 `kpm.patch` 后 `drivers/kernelsu/extension/dynamic_sig_fallback.c` 缺 `ksu_sig_fallback_init/exit` 定义导致链接失败，手工追加后才编译通过；仓库 `patches/hi6250-4.4.23-sukisu-kpm-susfs.patch` 本身包含这两个函数，下次应从干净源码树复核补丁是否完整应用、把该一致性做成构建门禁。
 - **本次产物基线**：`kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 25,165,824 B、SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`（banner `Sat Jan 2 23:38:26 CST 2027`、`kptools patched=true`），已存 `/Users/x/rne-rebuild-flash/`；**未刷入**，仅作为待授权候选，旧 `aefdb584...` 仍禁刷。
+
+## 2027-01-03 00:17 更新：补丁 hunk 行数截断与完整构建门禁
+
+- **GNU patch 会静默截断 hunk 头行数小于实际内容的新文件 diff**：`hi6250-4.4.23-sukisu-kpm-susfs.patch` 的 `dynamic_sig_fallback.c` 新文件 hunk 头写成 `@@ -0,0 +1,256 @@`，实际有 265 行；`patch` 只写入前 256 行且返回 0、无 `.rej`，末尾 9 行（含 `ksu_sig_fallback_init/exit`）被截掉，干净源码树构建会报未定义符号。修复方法是将 hunk 头改为 `@@ -0,0 +1,265 @@`；修改后需用干净源码树重新 `patch` 并检查目标文件末尾函数存在、无 `.rej/.orig`。
+- **构建脚本要加“补丁完整性门禁”而不是只看 patch 返回码**：`build_kernel.sh` 在 patch 后检查 `find "$SRC" \( -name '*.rej' -o -name '*.orig' \)`、`dynamic_sig_fallback.c` 含 `ksu_sig_fallback_init/exit` 与 `candidate_path`；测试新增 hunk 行数一致性断言（`PASS=23 FAIL=0`）。
+- **候选静态校验**：`verify.sh` 对 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 输出 `image_size=25165824 comp_size=13821073 raw_size=39759440 VERIFY_OK`；裸 `Image` 39,529,792 B、`Image-kp` 39,759,440 B（注意不要把两者大小写反，解压 raw 大小应与 `Image-kp` 一致）。

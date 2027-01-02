@@ -10,8 +10,8 @@
 
 | 产物 | 大小 | SHA-256 |
 | --- | --- | --- |
-| 裸 `Image` | 39,735,240 B（容器内 `arch/arm64/boot/Image`） | `a975b6ea1eb3dfc6abca03c30ee6ef70a98c0feee542eca225c4846abc366e4f` |
-| 注入后 `Image-kp` | 39,529,792 B | `7054f7fb3dc4aa2a67fc0526377541f44df902e7be905f7d0a8e7112743ec480` |
+| 裸 `Image` | 39,529,792 B（容器内 `arch/arm64/boot/Image`） | `a975b6ea1eb3dfc6abca03c30ee6ef70a98c0feee542eca225c4846abc366e4f` |
+| 注入后 `Image-kp` | 39,759,440 B | `7054f7fb3dc4aa2a67fc0526377541f44df902e7be905f7d0a8e7112743ec480` |
 | 最终 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` | 25,165,824 B（24 MiB） | `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498` |
 
 - 内核 banner：`Linux version 4.4.23 (root@dedeac14b90c49968c603f0e4965889a) (gcc version 12.3.1 (openEuler 12.3.1-30.oe2403) (GCC)) #2 SMP PREEMPT Sat Jan 2 23:38:26 CST 2027`。
