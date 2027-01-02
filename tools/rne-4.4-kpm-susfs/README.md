@@ -10,7 +10,8 @@
 | `patches/kp-sukisu-4.4-compat.patch` | KernelPatch fork（`SukiSU-Nova/SukiSU_KernelPatch_patch` commit `1c5b608`）上的 4.4 兼容补丁：旧 GCC 编译、`do_ni_syscall` 回退、4.4 只保留 KPM 超级调用通道 |
 | `config/final.config` | 最终内核 `.config`（已确认全部 KCONFIG 符号） |
 | `config/device_kernel.config` | 原厂配置基线 |
-| `scripts/build_kernel.sh` | 一键复现：源码补丁 → 编译内核 → 编译 kpimg/kptools → 注入 KP → 打包 kernel.img |
+| `scripts/build_kernel.sh` | 构建：源码补丁与完整性门禁 → 编译内核 → 编译 kpimg/kptools → 注入 KP → 打包 kernel.img |
+| `scripts/check_patch_tree.sh` | 独立补丁完整性门禁；核对补丁 SHA-256、关键函数/变量与 `.rej/.orig` |
 | `scripts/verify.sh` | 最终镜像静态自检：大小、gzip 解压、kptools `patched=true`、4.4 legacy 字符串 |
 | `scripts/pack_kernel_rne.py` | 复用原厂 `ANDROID!` 头/AVB0 块的 kernel 分区镜像打包脚本 |
 | `scripts/flash_kernel_rne.sh` | 麦芒 6 kernel 分区安全写入脚本：预检、确认 `adb_root` 未启用、备份当前 kernel、push 后手机端哈希校验、dd 写入、回读校验；不自动重启 |
@@ -103,13 +104,15 @@ cd /Users/x/code/SukiSU-Ultra
 ## 2027-01-02 23:58 kpm-susfs 配置修正版重编结果（未刷入）
 
 - 在华为云 DevStation 8 核 aarch64 openEuler 容器中用修正后的 `config/final.config` 重编成功：裸 `Image` 39,529,792 B，SHA-256 `a975b6ea1eb3dfc6abca03c30ee6ef70a98c0feee542eca225c4846abc366e4f`；`Image-kp` 39,759,440 B，SHA-256 `7054f7fb3dc4aa2a67fc0526377541f44df902e7be905f7d0a8e7112743ec480`；最终 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 25,165,824 B，SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`；banner `Linux version 4.4.23 ... #2 SMP PREEMPT Sat Jan 2 23:38:26 CST 2027`；`kptools -l` 为 `patched=true`、`kpimg version=0xe00`。
+- **候选构建条件与仓库默认脚本不同**：该候选是在 DevStation 的 aarch64 openEuler 容器中，使用系统 GCC 12.3.1 手动执行 `make` 构建（banner `#2 ... Sat Jan 2 23:38:26 CST 2027`，host `dedeac14b90c49968c603f0e4965889a`）。当时完整 shell argv/所有环境覆盖未留存，故这里只记录可确认的手动 `make` 操作，不补造未记录参数。`build_kernel.sh` 默认解压 GCC 4.9 工具链，并固定默认 KBUILD 版本/用户/主机/时间；默认构建条件并非候选实际条件，不能据此声称可复现候选 SHA-256。要复现该哈希，必须先记录并重建实际工具链、源码/输出状态、配置、环境变量与命令。
 - 产物已取回 `/Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-kpm-susfs-sigfix.img` 并核对 SHA-256；**尚未刷入手机、尚未真机验证**，不能视为可启动版本，也不要覆盖或混淆旧失败镜像 `kernel_sukisu_4.4.23-kpm-susfs.img`（`aefdb584...`）。
-- 复现注意事项：容器内应用补丁后曾出现 `dynamic_sig_fallback.c` 缺 `ksu_sig_fallback_init/exit` 定义，手工追加后才链接通过，后续需复核干净源码树补丁应用；DevStation 原生 kptools 须先 `make clean`、安装 `zlib-devel` 后用 `CC=gcc -j8` 重编；取回二进制需走 `gzip+base64` 文本分片，不能直接用按 UTF-8 返回的 `/api/files/content`。
+- 复现注意事项：补丁 hunk 已修正为 265 行。每次 `build_kernel.sh` 构建都会调用 `check_patch_tree.sh`，即使存在 `.repro_ready` 也会校验 `ksu_sig_fallback_init/exit`、`candidate_path` 与 `.rej/.orig`。源码缓存内的 `.repro_patch_sha256` 必须与当前补丁 SHA-256 一致；旧缓存缺少指纹或指纹不一致时明确失败，需手动删除 `WORK/src` 后重跑，不会静默复用或自动覆盖。DevStation 原生 kptools 须先 `make clean`、安装 `zlib-devel` 后用 `CC=gcc -j8` 重编；取回二进制需走 `gzip+base64` 文本分片，不能直接用按 UTF-8 返回的 `/api/files/content`。
 
 ## 2027-01-03 00:17 补丁 hunk 行数修复与构建门禁
 
-- 复核发现 `patches/hi6250-4.4.23-sukisu-kpm-susfs.patch` 中 `dynamic_sig_fallback.c` 的新文件 hunk 头写为 `@@ -0,0 +1,256 @@`，实际新增行 265 行；GNU `patch` 只应用前 256 行，截掉末尾的 `ksu_sig_fallback_init/exit` 定义，导致干净源码树构建链接失败。已将 hunk 头修正为 `@@ -0,0 +1,265 @@`；在干净源码树复测 `PATCH_RC=0`、无 `.rej/.orig`、文件 265 行且含 207/212 行两个函数。
-- `scripts/build_kernel.sh` 应用补丁后新增硬门禁：发现 `*.rej`/`*.orig` 立即失败，并检查 `dynamic_sig_fallback.c` 含 `ksu_sig_fallback_init/exit` 与 `candidate_path`；回归测试增至 23 项（`PASS=23 FAIL=0`）。
+- 复核发现 `patches/hi6250-4.4.23-sukisu-kpm-susfs.patch` 中 `dynamic_sig_fallback.c` 的新文件 hunk 头写为 `@@ -0,0 +1,256 @@`，实际新增行 265 行；GNU `patch` 只应用前 256 行，截掉末尾的 `ksu_sig_fallback_init/exit` 定义，导致干净源码树构建链接失败。已将 hunk 头修正为 `@@ -0,0 +1,265 @@`；在干净源码树复测 `PATCH_RC=0`、无 `.rej/.orig`、文件 265 行且含 257/262 行两个函数。
+- `scripts/build_kernel.sh` 每次运行均调用 `scripts/check_patch_tree.sh`，扫描失败会报 `PATCH GUARD FAILED` 并退出；源码缓存记录当前补丁 SHA-256，缺少指纹或补丁变化时要求删除 `$WORK/src` 后重跑。回归测试增至 32 项，覆盖关键内容缺失、`.rej/.orig`、假 `find` 失败、合法缓存、`.repro_ready` 不绕过及指纹不一致。
+- 上一轮候选镜像的构建不可与仓库默认构建混为一谈：候选由 DevStation aarch64 openEuler 容器的系统 GCC 12.3.1 手动 `make` 生成，banner `#2 ... Sat Jan 2 23:38:26 CST 2027`、host `dedeac14b90c49968c603f0e4965889a`；仓库默认脚本使用 GCC 4.9 工具链与不同固定 KBUILD 值，默认命令不能直接声称复现候选 hash。该次完整 argv/环境覆盖未归档，未知信息不作推断。
 - 上一轮候选镜像 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img`（`bbd3bcec...`）未改变、仍未刷入；`verify.sh` 静态校验通过（`VERIFY_OK`）。
 
 > 仓库内 `SHA256SUMS` 仅覆盖随仓库提交的文件；`rollback/` 下的 `*.img`、`Image-kp`、`*.apk` 因体积不入 git，其 SHA-256 见 `rollback/README.md` 与本文件“最终镜像关键校验值”表（云主机原始包内 `SHA256SUMS` 覆盖全部 25 个文件）。

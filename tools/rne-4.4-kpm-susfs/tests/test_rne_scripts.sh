@@ -307,6 +307,7 @@ fi
 
 # ---------------------------------------------------------------- 17. build_kernel.sh 补丁完整性门禁
 BUILD="$ROOT/scripts/build_kernel.sh"
+GUARD="$ROOT/scripts/check_patch_tree.sh"
 PATCHFILE="$ROOT/patches/hi6250-4.4.23-sukisu-kpm-susfs.patch"
 HUNK_OK=0
 if python3 - "$PATCHFILE" <<'PY'
@@ -327,16 +328,122 @@ for i, line in enumerate(lines):
 sys.exit(1)
 PY
 then HUNK_OK=1; fi
-if grep -Fq 'PATCH GUARD FAILED' "$BUILD" && \
-   grep -Fq '*.rej' "$BUILD" && \
-   grep -Fq 'void __init ksu_sig_fallback_init(void)' "$BUILD" && \
-   grep -Fq 'void __exit ksu_sig_fallback_exit(void)' "$BUILD" && \
+if grep -Fq 'check_patch_tree.sh' "$BUILD" && grep -Fq 'PATCH GUARD FAILED' "$GUARD" && \
+   grep -Fq '*.rej' "$GUARD" && \
+   grep -Fq 'void __init ksu_sig_fallback_init(void)' "$GUARD" && \
+   grep -Fq 'void __exit ksu_sig_fallback_exit(void)' "$GUARD" && \
    grep -Fq '+void __init ksu_sig_fallback_init(void)' "$PATCHFILE" && \
    grep -Fq '+void __exit ksu_sig_fallback_exit(void)' "$PATCHFILE" && \
    [ "$HUNK_OK" = "1" ]; then
     pass "build_kernel.sh 补丁完整性门禁存在且补丁函数/hunk 行数一致"
 else
     fail "build_kernel.sh 缺少补丁完整性门禁或补丁函数/hunk 行数不一致"
+fi
+
+# ---------------------------------------------------------------- 18. 补丁完整性门禁行为（含已就绪缓存和失败 find）
+GUARD="$ROOT/scripts/check_patch_tree.sh"
+PATCHFILE="$ROOT/patches/hi6250-4.4.23-sukisu-kpm-susfs.patch"
+make_guard_tree() {
+    mkdir -p "$1/drivers/kernelsu/extension"
+    cat > "$1/drivers/kernelsu/extension/dynamic_sig_fallback.c" <<'EOF'
+void __init ksu_sig_fallback_init(void) {}
+void __exit ksu_sig_fallback_exit(void) {}
+static char *candidate_path;
+EOF
+    shasum -a 256 "$PATCHFILE" | awk '{print $1}' > "$1/.repro_patch_sha256"
+}
+
+T="$TMP/guard_missing_init"
+make_guard_tree "$T"
+sed '/ksu_sig_fallback_init/d' "$T/drivers/kernelsu/extension/dynamic_sig_fallback.c" > "$T/fallback.tmp"
+mv "$T/fallback.tmp" "$T/drivers/kernelsu/extension/dynamic_sig_fallback.c"
+if bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+    fail "补丁门禁未拦截缺少 ksu_sig_fallback_init"
+elif grep -q 'PATCH GUARD FAILED: missing in dynamic_sig_fallback.c: void __init ksu_sig_fallback_init(void)' "$T/out.txt"; then
+    pass "补丁门禁拦截缺少 ksu_sig_fallback_init"
+else
+    fail "缺少 ksu_sig_fallback_init 时错误输出"; cat "$T/out.txt"
+fi
+
+T="$TMP/guard_missing_exit"
+make_guard_tree "$T"
+sed '/ksu_sig_fallback_exit/d' "$T/drivers/kernelsu/extension/dynamic_sig_fallback.c" > "$T/fallback.tmp"
+mv "$T/fallback.tmp" "$T/drivers/kernelsu/extension/dynamic_sig_fallback.c"
+if bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+    fail "补丁门禁未拦截缺少 ksu_sig_fallback_exit"
+elif grep -q 'PATCH GUARD FAILED: missing in dynamic_sig_fallback.c: void __exit ksu_sig_fallback_exit(void)' "$T/out.txt"; then
+    pass "补丁门禁拦截缺少 ksu_sig_fallback_exit"
+else
+    fail "缺少 ksu_sig_fallback_exit 时错误输出"; cat "$T/out.txt"
+fi
+
+for REJECT in sample.rej sample.orig; do
+    T="$TMP/guard_$REJECT"
+    make_guard_tree "$T"
+    : > "$T/$REJECT"
+    if bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+        fail "补丁门禁未拦截 $REJECT"
+    elif grep -q 'PATCH GUARD FAILED: patch left reject/original files' "$T/out.txt"; then
+        pass "补丁门禁拦截 $REJECT"
+    else
+        fail "$REJECT 时错误输出"; cat "$T/out.txt"
+    fi
+done
+
+T="$TMP/guard_find_fail"
+make_guard_tree "$T"
+mkdir -p "$T/fakebin"
+cat > "$T/fakebin/find" <<'EOF'
+#!/usr/bin/env bash
+exit 23
+EOF
+chmod +x "$T/fakebin/find"
+if PATH="$T/fakebin:$PATH" bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+    fail "find 失败时补丁门禁错误放行"
+elif grep -q 'PATCH GUARD FAILED: unable to scan source tree' "$T/out.txt"; then
+    pass "find 遍历失败时补丁门禁硬失败"
+else
+    fail "find 失败时错误输出"; cat "$T/out.txt"
+fi
+
+T="$TMP/guard_ready_cache"
+make_guard_tree "$T"
+touch "$T/.repro_ready"
+if bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+    pass "带 .repro_ready 与匹配指纹的完整缓存通过门禁"
+else
+    fail "合法缓存树未通过门禁"; cat "$T/out.txt"
+fi
+sed '/candidate_path/d' "$T/drivers/kernelsu/extension/dynamic_sig_fallback.c" > "$T/fallback.tmp"
+mv "$T/fallback.tmp" "$T/drivers/kernelsu/extension/dynamic_sig_fallback.c"
+if bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+    fail ".repro_ready 缓存绕过了关键内容检查"
+elif grep -q 'PATCH GUARD FAILED: missing in dynamic_sig_fallback.c: candidate_path' "$T/out.txt"; then
+    pass ".repro_ready 缓存仍执行关键内容检查"
+else
+    fail "缓存缺 candidate_path 时错误输出"; cat "$T/out.txt"
+fi
+
+T="$TMP/guard_bad_fingerprint"
+make_guard_tree "$T"
+printf '%064d\n' 0 > "$T/.repro_patch_sha256"
+if bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+    fail "补丁指纹不一致时补丁门禁错误放行"
+elif grep -q 'PATCH GUARD FAILED: cached source patch fingerprint differs' "$T/out.txt"; then
+    pass "补丁指纹不一致时拒绝复用缓存"
+else
+    fail "补丁指纹不一致时错误输出"; cat "$T/out.txt"
+fi
+
+T="$TMP/guard_missing_fingerprint"
+make_guard_tree "$T"
+rm -f "$T/.repro_patch_sha256"
+if bash "$GUARD" "$T" "$PATCHFILE" > "$T/out.txt" 2>&1; then
+    fail "缓存缺补丁指纹时补丁门禁错误放行"
+elif grep -q 'PATCH GUARD FAILED: cached source has no patch fingerprint' "$T/out.txt"; then
+    pass "缓存缺补丁指纹时要求清理并重建"
+else
+    fail "缓存缺补丁指纹时错误输出"; cat "$T/out.txt"
 fi
 
 printf '\n===== summary: PASS=%d FAIL=%d =====\n' "$PASS" "$FAIL"

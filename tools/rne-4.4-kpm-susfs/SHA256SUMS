@@ -1,4 +1,4 @@
-15e416e0314101bc0e931c1ada87fca219f75a8f73b0fcf649ae814699207475  ./README.md
+8007749b1c126978fdbd715d3ca9e69de46b356c4f100b2076927583fb62e9de  ./README.md
 1a4f01fbeb91b13cc262c8537de01b1a7d6b61818587d7293f898e644f23e762  ./bin/bc
 6731b06ab91708ad32e8e5235584e09e0bb9488870711c994a9a4eb4127022b9  ./config/device_kernel.config
 6ce3dab8dd31c8b8d2d06e278e812d500d4b86e23802bce354fe458578ccf41d  ./config/final.config
@@ -9,7 +9,8 @@
 8a303866bfb8c602f723bf33eeacbb9333b8bc12110c5a05885e8ae3d7d72433  ./patches/hi6250-4.4.23-sukisu-kpm-susfs.patch
 35c0043ab6e4cdb0709ce8d8905d24decdb1b71ecd7f9065a00eae7238336d07  ./patches/kp-sukisu-4.4-compat.patch
 58546c96d97dacec91070b84bf3e31922d9d03f1b412bc87675dbe2c29a080b5  ./rollback/README.md
-ee5f473ba2b043a5344d6ed84ef0d539a110771df63688850194493146138643  ./scripts/build_kernel.sh
+6dce400aba3da704a26d350afc6a874ba9d1e318b4cbccad73c6e71a1c33a665  ./scripts/build_kernel.sh
+84482d5c0223039e067e8bc796e7fb6f40e71bf9ea3c706e23b3792b7c95c446  ./scripts/check_patch_tree.sh
 d47e4bebf4e7859db02841af8f92a1b46ff2ec09c9c79140526fd8d5bca5c510  ./scripts/fastboot_recover_rne.py
 9cfbf7c1fbc173a91f47db52849c82e058ff5ce20a0f788aeb1b32d83af6aad7  ./scripts/flash_kernel_rne.sh
 d1dfbafded5a91a789d1dd34083c0e96111c797aa4aa73b98292007345c37ba2  ./scripts/hardware_check_rne.sh
@@ -19,7 +20,7 @@ b79020afead7fdeb7e0ff333123f7c7c0f9651d9a6f00518cc998dc9df64f8c5  ./scripts/pref
 b727975f9dea256817af39272aade76f838f8d4c118517956290019c6525d4fe  ./scripts/verify.sh
 ce5ff3650a2cc3dded165c0a3845839f1d89b4d9d45c1c389e5f5f185200ae21  ./tests/mock_adb.sh
 72920400827fbf31cf8a5ef7019124b21118ed6baab0652bc1fd4e7edad1c6ea  ./tests/test_fastboot_recover.py
-ece264842bd4956cf68cdb5b460a6c3153048e556d74955079f40892d34ec155  ./tests/test_rne_scripts.sh
+2fe50ee3295992fef9c51cca584ccf0f4cf0aadafdc9cb7af7ad0e00c2ac8fa1  ./tests/test_rne_scripts.sh
 2572d301c6e6de4e2d574699c310b2ccabf8eb7d3b44d72a353b27d9fa52f65b  ./tools/signkernel/extract-cert
 b62b5299209fb98ba9fed2c9bb6a4efa39eb4e67ae6db831f3f9afe770bbabdd  ./tools/signkernel/sign-kernel.sh
 12d2ff6b0c43853a3d2e82dffd8544c0747005f602e51762b35943f500fc6841  ./tools/signkernel/signing_key.pem

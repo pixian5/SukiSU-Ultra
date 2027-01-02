@@ -20,28 +20,18 @@ TC="$WORK/tc"
 KP="$WORK/kp-sukisu"
 
 echo "[1/7] 准备内核源码（仅首次）"
+PATCHFILE="$REPRO_ROOT/patches/hi6250-4.4.23-sukisu-kpm-susfs.patch"
+PATCH_SHA256="$(shasum -a 256 "$PATCHFILE" | awk '{print $1}')"
 if [ ! -f "$SRC/.repro_ready" ]; then
     rm -rf "$SRC"
     mkdir -p "$SRC"
     tar -xzf "$SRC_TAR" -C "$SRC" --strip-components=1
-    patch -p1 -d "$SRC" --forward < "$REPRO_ROOT/patches/hi6250-4.4.23-sukisu-kpm-susfs.patch"
-    # 补丁完整性硬门禁：避免中断/异常应用后留下部分文件仍继续编译（历史上曾漏掉动态签名回退初始化函数）
-    if find "$SRC" \( -name '*.rej' -o -name '*.orig' \) -print -quit | grep -q .; then
-        echo "PATCH GUARD FAILED: patch left .rej/.orig files" >&2
-        exit 1
-    fi
-    FALLBACK_C="$SRC/drivers/kernelsu/extension/dynamic_sig_fallback.c"
-    for guard in \
-        'void __init ksu_sig_fallback_init(void)' \
-        'void __exit ksu_sig_fallback_exit(void)' \
-        'candidate_path'; do
-        grep -Fq "$guard" "$FALLBACK_C" || {
-            echo "PATCH GUARD FAILED: missing in dynamic_sig_fallback.c: $guard" >&2
-            exit 1
-        }
-    done
+    patch -p1 -d "$SRC" --forward < "$PATCHFILE"
+    printf '%s\n' "$PATCH_SHA256" > "$SRC/.repro_patch_sha256"
     touch "$SRC/.repro_ready"
 fi
+# 缓存源码也必须每轮验证；.repro_ready 不能绕过补丁完整性门禁。
+bash "$REPRO_ROOT/scripts/check_patch_tree.sh" "$SRC" "$PATCHFILE"
 
 echo "[2/7] 准备 GCC 4.9 工具链（仅首次）"
 if [ ! -x "$TC/bin/aarch64-linux-android-gcc" ]; then

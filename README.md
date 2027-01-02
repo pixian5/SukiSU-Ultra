@@ -8,7 +8,7 @@
 
 ## 【当前开发进度】
 
-> 2027-01-03 00:17 更新（麦芒 6 kpm-susfs 补丁 hunk 计数修复与构建门禁）：定位到 `hi6250` 补丁中 `dynamic_sig_fallback.c` 的新文件 hunk 头误写为 `+1,256`（实际 265 行），GNU patch 截断末尾 9 行导致干净源码树缺少 `ksu_sig_fallback_init/exit`；已改为 `+1,265` 并在 DevStation 干净源码树复测无 reject、文件 265 行含两个函数。`build_kernel.sh` 增加 `.rej/.orig` 与关键函数完整性硬门禁，回归测试 `PASS=23 FAIL=0`；同时纠正上一轮文档中裸 `Image`/`Image-kp` 大小笔误，`VERSION` 升至 `0.0.18`。上一轮候选镜像 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img`（`bbd3bcec...`）已通过 `verify.sh` 静态校验但**仍未刷入/未重启**；旧 `aefdb584...` 继续禁刷。详见 [修复记录](docs/20270103-0017-麦芒6kpm-susfs补丁hunk计数修复与构建门禁-Doubao.md)、[当前开发进度](docs/20270103-0017-当前开发进度-Doubao.md)、[下一步待实现](docs/20270103-0017-下一步待实现-Doubao.md)。
+> 2027-01-03 00:38 更新（麦芒 6 补丁门禁缓存修复与回归）：新增独立门禁，每次构建（包括 `.repro_ready` 缓存）均检查 `.rej/.orig` 遍历状态、`ksu_sig_fallback_init/exit`、`candidate_path`，并要求缓存补丁 SHA-256 指纹与当前补丁一致；旧缓存缺指纹/不一致时明确要求删除 `WORK/src` 重建。门禁行为测试总计 `PASS=32 FAIL=0`。同时明确上一轮候选由 DevStation aarch64 openEuler 系统 GCC 12.3.1 手动 `make` 构建（banner `#2 ... Sat Jan 2 23:38:26 CST 2027`，host `dedeac14b90c49968c603f0e4965889a`），不同于默认 GCC 4.9/KBUILD 条件，不能宣称默认脚本复现该 hash；函数实测行号为 257/262，`VERSION` 升至 `0.0.19`。候选仍未刷入、未真机验证，旧 `aefdb584...` 继续禁刷。详见 [本轮记录](docs/20270103-0038-麦芒6补丁门禁缓存修复与复核-Codex.md)、[当前开发进度](docs/20270103-0038-当前开发进度-Codex.md)、[下一步待实现](docs/20270103-0038-下一步待实现-Codex.md)。
 
 > 2027-01-02 23:58 更新（麦芒 6 kpm-susfs 配置修正版重编与产物取回）：在华为云 DevStation 8 核 aarch64 容器用修正后的 `final.config`（`CONFIG_MODULE_SIG` 与 `CONFIG_SYSTEM_DATA_VERIFICATION` 关闭）完成 hi6250 4.4.23 内核 `Image` 编译、KernelPatch 注入与 `kernel` 分区镜像打包，banner `Sat Jan 2 23:38:26 CST 2027`，`kptools -l` 确认 `patched=true`。新候选 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img`（25,165,824 B，SHA-256 `bbd3bcec9b7faec57d4705753077db429b307c209fa3622b8547713f6cdbb498`；裸 Image `a975b6ea...`，Image-kp `7054f7fb...`）已取回 `/Users/x/rne-rebuild-flash/` 并完成本地哈希校验。**本轮未重启、未关机、未刷入手机**；新候选尚未验证，旧 `aefdb584...` 镜像继续禁刷。`VERSION` 升至 `0.0.17`。详见 [重编记录](docs/20270102-2358-麦芒6kpm-susfs配置修正版重编与产物取回-Doubao.md)、[当前开发进度](docs/20270102-2358-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2358-下一步待实现-Doubao.md)。
 
@@ -62,6 +62,8 @@
 详细进度：[docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md](docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md)、[SUSFS 移植与验证报告](docs/20261108-0210-SUSFS-v2.3.0移植与编译验证-DeepSeek-V4.1-Flash.md)、[可刷镜像构建与产物](docs/20261108-0250-SUSFS可刷镜像构建与产物-DeepSeek-V4.1-Flash.md)
 
 ## 【下一步待实现】
+
+> 2027-01-03 00:38 更新：本轮只修复源码缓存补丁门禁并完成离线回归（`PASS=32 FAIL=0`），未触碰候选镜像或设备；候选构建使用手动 GCC 12.3.1，与仓库默认 GCC 4.9 构建条件不同且缺少完整历史 argv/环境记录，因此不能由默认脚本直接宣称复现候选 SHA-256。后续优先补齐可审计的候选构建环境/命令记录或另行产出明确标注条件的新构建，再由用户决定是否进行设备验证。详见 [下一步记录](docs/20270103-0038-下一步待实现-Codex.md)。
 
 > 2027-01-03 00:17 更新：kpm-susfs 补丁 hunk 截断已修复并加入构建完整性门禁（`PASS=23 FAIL=0`），上一轮候选 `kernel_sukisu_4.4.23-kpm-susfs-sigfix.img`（`bbd3bcec...`）静态校验通过但尚未刷入验证；下一步由用户决定是否在安全窗口按既有流程真机验证，或先在 DevStation 用干净源码树复跑一次完整 `build_kernel.sh` 确认一键复现。详见 [下一步待实现](docs/20270103-0017-下一步待实现-Doubao.md)。
 
