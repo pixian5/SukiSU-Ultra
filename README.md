@@ -8,6 +8,8 @@
 
 ## 【当前开发进度】
 
+> 2027-01-02 22:49 更新（麦芒 6 裸 fastboot 恢复脚本固化与真机验证）：新增 `tools/rne-4.4-kpm-susfs/scripts/fastboot_recover_rne.py`，用 pyusb 原始协议 `download:<size>` + `flash:kernel` 恢复 `kernel` 分区，强制 24 MiB 与 SHA-256 校验、内置 `fixedsrc`/`emergency`/`stock` 白名单、默认写完不自动重启；真机进入 fastboot 后实测 `probe` 得到 `max_download_size=471859200`（真实响应为十进制 `OKAY471859200\x00`，已兼容），`recover --target fixedsrc --reboot` 完成刷写并正常启动，`mmcblk0p30` 回读仍为 `7d8ac540...`，第三次启动验收通过。新增 10 项 Python 离线测试全过（原 21 项 shell mock 回归仍全过），项目根目录 `.venv` 安装 pyusb 1.3.1 并加入 `.gitignore`，`VERSION` 升至 `0.0.14`。详见 [本轮记录](docs/20270102-2249-麦芒6裸fastboot恢复脚本固化与真机验证-Doubao.md)、[当前开发进度](docs/20270102-2249-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2249-下一步待实现-Doubao.md)。
+
 > 2027-01-02 22:40 更新（麦芒 6 正式修复版内核华为云编译、刷入与两次重启验收）：在华为云 AI 开发者空间（DevStation）8 核容器用修复后的源码完整编译并打包成功（`BUILD_OK rc=0 time=264s`），产出 `kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（25,165,824 B，SHA-256 `7d8ac540...`；裸 Image `e84ed3df...`，banner `Sat Jan 2 22:34:40 CST 2027`）。已备份当前应急内核并刷入 `mmcblk0p30`，回读哈希一致；连续两次重启均在约 46–48 秒完成开机，`sys.boot_completed=1`、`system_server` 正常、`net.qtaguid_enabled=1`、`su -c id` root、A8 动态管理器启用，dmesg 出现 `sig_fallback: registered` 与签名校验失败日志（证明修复后的回退扫描实际执行且不再死锁），`boot_anr_count=0`。同步更新 `preflight_rne.sh`（门禁改为正式修复版 `7d8ac540...` / 应急版 `a596708f...`）、`postflash_check_rne.sh`（默认 banner 22:34:40、非 SUSFS 基线只告警）、修复 macOS Bash 3.2 中文标点解析，mock 回归 `PASS=21 FAIL=0`，`VERSION` 升至 `0.0.13`；真机预检 `PREFLIGHT_OK`、验收 `POSTFLASH_OK`。详见 [本轮记录](docs/20270102-2240-麦芒6正式修复版内核华为云编译刷入验收-Doubao.md)、[当前开发进度](docs/20270102-2240-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2240-下一步待实现-Doubao.md)。
 
 > 2027-01-02 21:55 更新（麦芒 6 开机死锁修复与 root 恢复）：完成工厂重置后的 root 环境恢复（A8 管理器 + `.dynamic_managers` 单条白名单 + `ksud 4.3.0-r2` + Shell 授权 792 B），并在下一次重启时定位到新死锁：`dynamic_sig_fallback.c` 的 `fb_actor` 在 F2FS 内联目录 `readdir` 回调内调用 `is_manager_apk()`，嵌套路径查找重入同一 page 锁导致 `system_server` 卡死。仓库源码与完整构建补丁已修复（退出 `iterate_dir()` 后再校验候选 APK），补丁 dry-run 与 `ksu_main.o` 编译通过，`VERSION` 升到 `0.0.12`。因云主机 2 核全量编译过慢，对已知可启动 qtaguid 基线内核做 4 字节二进制修补（禁用签名回退扫描），产出 `kernel_sukisu_4.4.23-qtaguid-nofallback.img`（SHA-256 `a596708f...e9b2c6`）并写入 `mmcblk0p30`，连续两次重启验收通过：`sys.boot_completed=1`、`system_server` 正常、`su -c id` root、A8 管理器「工作中 / 版本 13000-6 / 1 超级用户」、动态白名单与 `.allowlist` 跨重启保持、`net.qtaguid_enabled=1`、`am_anr=0`。应急内核禁用官方签名回退扫描，待快速环境重编正式修复版替换。详见 [本轮记录](docs/20270102-2155-麦芒6开机system_server死锁修复与root恢复验收-Doubao.md)、[当前开发进度](docs/20270102-2155-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2155-下一步待实现-Doubao.md)。
@@ -52,6 +54,8 @@
 详细进度：[docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md](docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md)、[SUSFS 移植与验证报告](docs/20261108-0210-SUSFS-v2.3.0移植与编译验证-DeepSeek-V4.1-Flash.md)、[可刷镜像构建与产物](docs/20261108-0250-SUSFS可刷镜像构建与产物-DeepSeek-V4.1-Flash.md)
 
 ## 【下一步待实现】
+
+> 2027-01-02 22:49 更新：裸 fastboot 恢复脚本已固化并真机验证通过，手机当前稳定运行正式修复版。下一步继续排查 `kpm-susfs` 启动失败根因，逐项实测相机/蓝牙/音频/Wi-Fi/SIM，复核多次启动稳定性并清理 A8 超级用户列表残留行。详见 [下一步待实现](docs/20270102-2249-下一步待实现-Doubao.md)。
 
 > 2027-01-02 22:40 更新：正式修复版内核已编译、刷入并连续两次重启验收通过。下一步优先把裸 fastboot `download` + `flash:kernel` 流程固化成带校验的恢复脚本，继续排查 `kpm-susfs` 启动失败根因，逐项实测相机/蓝牙/音频/Wi-Fi/SIM 等硬件，并观察多次重启稳定性与清理 A8 超级用户列表残留行。详见 [下一步待实现](docs/20270102-2240-下一步待实现-Doubao.md)。
 

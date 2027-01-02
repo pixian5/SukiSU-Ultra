@@ -134,3 +134,11 @@ su -c '/data/adb/ksud manager list'
 - **修复后的 `fb_actor` 验证判据**：正式版 dmesg 应出现 `KernelSU: sig_fallback: registered <addr>` 与 `Manager APK signature verification failed for .../apk`，同时 `system_server` 保持 `S` 状态、`sys.boot_completed=1`；后者日志证明扫描在 F2FS 内联目录上退出 `iterate_dir()` 后正常完成了候选校验。
 - **macOS Bash 3.2 中文标点变量陷阱**：`"$VAR（期望..."` 这类变量后紧跟全角括号/逗号的写法在 macOS 自带 Bash 3.2 下会把多字节字符并入变量名，报 `VAR?: unbound variable`；脚本里变量后接中文标点一律写 `${VAR}`。同时 `postflash_check_rne.sh` 对非 SUSFS 基线的 SUSFS 检查应只 WARN，不能硬失败；默认 `EXPECT_BANNER` 要随正式版更新为 `Sat Jan 2 22:34:40 CST 2027`。
 - **当前正式基线**：`kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（SHA-256 `7d8ac540...`，裸 Image `e84ed3df...`）已连续两次重启验证并作为 `preflight_rne.sh` 默认接受基线（应急版 `a596708f...` 也接受）；`kernel_sukisu_4.4.23-qtaguid.img`（`5abcdad0...`）在小 `/data/app` 内联目录上必触发已修复的死锁，不要再作首选回退；`kpm-susfs` 仍禁刷。
+
+## 2027-01-02 22:49 更新：裸 fastboot 恢复脚本固化经验
+
+- **真机 LK 的原始响应格式与常见解析假设不同**：`getvar:max-download-size` 实测返回 `b'OKAY471859200\x00'`（十进制 ASCII，末尾带 NUL），不是 `OKAY0x...` 十六进制；`download:01800000` 返回 `b'DATA01800000\x00'`，数据发送完与 `flash:kernel` 返回 `b'OKAY\x00'`。解析 max-download-size 要同时兼容十进制、`0x` 十六进制并先按 NUL 截断。
+- **`adb reboot bootloader` 可直接从系统进入 fastboot**（约 10 秒 USB 17d1:d00d 枚举，ADB 消失），不一定需要手动按音量下 + 电源；从 fastboot 恢复后用 `fastboot_recover_rne.py recover --target fixedsrc --reboot` 可自动返回系统。
+- **裸 fastboot 恢复安全边界**：脚本只允许写 `kernel` 分区，镜像大小固定 24 MiB（25,165,824 B）且必须匹配 SHA-256；内置 `fixedsrc`/`emergency`/`stock` 目标并可 `--dry-run`；默认写完不自动重启，`--reboot` 才发送相应命令。fastboot 协议无法读回验证，启动后必须用 `adb dd` 回读 `mmcblk0p30` 哈希并做 `preflight_rne.sh` 验收。
+- **真机验证记录**：22:47:55 进 fastboot → `probe` 得到 `max_download_size=471859200` → `recover --target fixedsrc --reboot` 传输 25,165,824 B（约 0.7s）→ `FLASH_OKAY` → 22:48:58 系统启动完成，`uname`/root/qtaguid/签名回退日志正常，开机后 `mmcblk0p30` 回读 `7d8ac540...`。
+- **运行环境**：项目根目录已建 `.venv`（Python 3.14.7 + pyusb 1.3.1）并写入 `.gitignore`；以后运行 fastboot 脚本用 `.venv/bin/python tools/rne-4.4-kpm-susfs/scripts/fastboot_recover_rne.py`，测试用 `.venv/bin/python tools/rne-4.4-kpm-susfs/tests/test_fastboot_recover.py`。

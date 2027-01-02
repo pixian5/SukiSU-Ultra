@@ -41,7 +41,7 @@ cd scripts
 ## 二、刷入前必须接受的风险
 
 - 目标分区：`/dev/block/platform/hi_mci.0/by-name/kernel` → `/dev/block/mmcblk0p30`（49152 扇区 = 25,165,824 字节）。
-- 该机型标准 `fastboot` 客户端在 `flash` 前查询 `getvar:partition-size` 会被受限 LK 卡住，因此 `fastboot flash` 表面返回 `Command not allowed`；实际可用 `pyusb` 走裸 fastboot USB 协议 `download:<size>` + `flash:kernel` 写 `kernel` 分区（2027-01-02 21:02 真机已恢复成功，脚本尚未固化）。原厂 recovery 的 adbd 仍为禁用状态。若新内核无法启动且系统连 adb 都起不来，无法通过本脚本做软件回滚，只能走裸 fastboot 或恢复工具包/线下救砖流程。
+- 该机型标准 `fastboot` 客户端在 `flash` 前查询 `getvar:partition-size` 会被受限 LK 卡住，因此 `fastboot flash` 表面返回 `Command not allowed`；实际可用 `pyusb` 走裸 fastboot USB 协议 `download:<size>` + `flash:kernel` 写 `kernel` 分区。该流程已固化为 `../scripts/fastboot_recover_rne.py`，并于 2027-01-02 22:48 真机从 fastboot 实际刷回正式修复版并成功重启验证（详见 `docs/20270102-2249-*`）。原厂 recovery 的 adbd 仍为禁用状态；若系统连 adb 都起不来，可进入 fastboot 使用该脚本，或走恢复工具包/线下救砖流程。
 - 因此刷入前先在已开机的旧内核里再次备份当前 `kernel` 分区，并确认回读校验通过后才能重启。
 - 刷机前如 `adb_root` 特性开启过，确认 `.feature_config` 里 `adb_root` 为禁用，避免 `adb shell` 被 `LD_PRELOAD` 污染。
 - 未获用户明确授权前**不执行**本节命令。
@@ -140,7 +140,16 @@ adb reboot
 ### 场景 2：新内核卡开机/无法启动
 
 - 若 adb 仍在线且 `su -c` 可用，先等待系统完成启动后按场景 1 执行安全脚本；本包不再提供绕过 `sys.boot_completed=1` 检查的手动 `dd` 写入命令。
-- 若系统连 adb 都起不来：本机没有 fastboot 刷写权限、原厂 recovery adbd 为 disabled，**脚本无法远程回滚**；使用此前固化的恢复工具包/线下救砖流程恢复原厂 `kernel_stock.img`（SHA-256 `a673eb2f...`），然后可重新尝试已验证的 qtaguid 镜像。
+- 若系统连 adb 都起不来、但能进入 fastboot（音量下 + 电源）：在 Mac 项目根目录用虚拟环境运行裸 fastboot 恢复工具（只写 `kernel`，强制 24 MiB 与 SHA-256 校验）：
+
+```bash
+cd /Users/x/code/SukiSU-Ultra
+.venv/bin/python tools/rne-4.4-kpm-susfs/scripts/fastboot_recover_rne.py probe
+.venv/bin/python tools/rne-4.4-kpm-susfs/scripts/fastboot_recover_rne.py recover --target fixedsrc --reboot
+# 若需应急版/原厂：--target emergency / --target stock；不加 --reboot 时不自动重启
+```
+
+- 若 fastboot 也无法进入或 USB 不枚举：原厂 recovery adbd 为 disabled，使用此前固化的恢复工具包/线下救砖流程恢复原厂 `kernel_stock.img`（SHA-256 `a673eb2f...`），然后可重新尝试已验证的 qtaguid 镜像。
 
 ### 场景 3：只想恢复管理器 APK
 

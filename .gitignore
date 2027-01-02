@@ -43,3 +43,6 @@ tools/notify-expand/build/
 tools/rne-4.4-kpm-susfs/rollback/*.img
 tools/rne-4.4-kpm-susfs/rollback/Image-kp
 tools/rne-4.4-kpm-susfs/rollback/*.apk
+
+# Python 虚拟环境
+.venv/
