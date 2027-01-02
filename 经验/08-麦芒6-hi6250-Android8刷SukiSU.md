@@ -142,3 +142,10 @@ su -c '/data/adb/ksud manager list'
 - **裸 fastboot 恢复安全边界**：脚本只允许写 `kernel` 分区，镜像大小固定 24 MiB（25,165,824 B）且必须匹配 SHA-256；内置 `fixedsrc`/`emergency`/`stock` 目标并可 `--dry-run`；默认写完不自动重启，`--reboot` 才发送相应命令。fastboot 协议无法读回验证，启动后必须用 `adb dd` 回读 `mmcblk0p30` 哈希并做 `preflight_rne.sh` 验收。
 - **真机验证记录**：22:47:55 进 fastboot → `probe` 得到 `max_download_size=471859200` → `recover --target fixedsrc --reboot` 传输 25,165,824 B（约 0.7s）→ `FLASH_OKAY` → 22:48:58 系统启动完成，`uname`/root/qtaguid/签名回退日志正常，开机后 `mmcblk0p30` 回读 `7d8ac540...`。
 - **运行环境**：项目根目录已建 `.venv`（Python 3.14.7 + pyusb 1.3.1）并写入 `.gitignore`；以后运行 fastboot 脚本用 `.venv/bin/python tools/rne-4.4-kpm-susfs/scripts/fastboot_recover_rne.py`，测试用 `.venv/bin/python tools/rne-4.4-kpm-susfs/tests/test_fastboot_recover.py`。
+
+## 2027-01-02 22:55 更新：硬件只读巡检脚本经验
+
+- **只读硬件巡检能确认的与不能替代的**：`dumpsys media.camera` 可确认 `Number of camera devices: 2` 与前/后 Facing；`dumpsys audio` 可确认 `STREAM_MUSIC`/`STREAM_VOICE_CALL` 音量流；`dumpsys connectivity` 的 WIFI `CONNECTED/CONNECTED` + `VALIDATED` 与 `ip addr show wlan0`/`ip route` 可确认 Wi-Fi 连接与路由；`/proc/net/xt_qtaguid/iface_stat_fmt` 的 `wlan0` 行可用 awk 取收发字节确认流量统计有非零计数。实际拍照成片、蓝牙配对输出、扬声器出声、插卡通话仍需人工验证，脚本应以 WARN 明确标出而不是假报 OK。
+- **蓝牙/GPS 等读取开关状态**：`settings get global bluetooth_on` 只读可查开关，当前为 0、`dumpsys bluetooth_manager` 显示 `state: OFF`；不应在只读巡检脚本里自动 `svc bluetooth enable` 或启动 UI。
+- **注意 `dumpsys` 管道退出码**：`adb shell 'dumpsys ... | grep ...'` 末尾 grep 无匹配会返回非零，可在脚本中统一用 `|| true` 避免干扰；与 Bash 3.2 的 `${VAR}` 规则一起注意，避免中文标点紧贴变量名导致 `unbound variable`。
+- **当前脚本**：`tools/rne-4.4-kpm-susfs/scripts/hardware_check_rne.sh`，真机运行 `HARDWARE_CHECK_OK`（`FAIL=0 WARN=4`），报告 `/Users/x/rne-rebuild-flash/hardware_20270102-225511.txt`；版本 `0.0.15`。

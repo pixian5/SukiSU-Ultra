@@ -1,4 +1,4 @@
-013b190201c073ef01a88a590d1f2b237c50642c6f5cb97a9531b0dd68ad6869  ./README.md
+4573bd8502b730474492e7e1d231176db9cc411f2580e36456895064d61838a0  ./README.md
 1a4f01fbeb91b13cc262c8537de01b1a7d6b61818587d7293f898e644f23e762  ./bin/bc
 6731b06ab91708ad32e8e5235584e09e0bb9488870711c994a9a4eb4127022b9  ./config/device_kernel.config
 914bf1bf9ebc76ea26bac6c511a09776b49442ccccb167643b03532088946e63  ./config/final.config
@@ -12,6 +12,7 @@
 4bd231d7c845d7067e62a203a3b4fa5fb2f3d0cb264fc35145fe3c7a6802e11f  ./scripts/build_kernel.sh
 d47e4bebf4e7859db02841af8f92a1b46ff2ec09c9c79140526fd8d5bca5c510  ./scripts/fastboot_recover_rne.py
 9cfbf7c1fbc173a91f47db52849c82e058ff5ce20a0f788aeb1b32d83af6aad7  ./scripts/flash_kernel_rne.sh
+d1dfbafded5a91a789d1dd34083c0e96111c797aa4aa73b98292007345c37ba2  ./scripts/hardware_check_rne.sh
 65d8b6164cc08626aa0fdfddb1c721b16134d7d7bea6b4d9333715690fc50c89  ./scripts/pack_kernel_rne.py
 82018ae9ae76550104b7b75ee62a3eb92c32572e02cc716f98af1aa83e861316  ./scripts/postflash_check_rne.sh
 b79020afead7fdeb7e0ff333123f7c7c0f9651d9a6f00518cc998dc9df64f8c5  ./scripts/preflight_rne.sh

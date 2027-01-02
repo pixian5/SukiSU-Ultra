@@ -8,6 +8,8 @@
 
 ## 【当前开发进度】
 
+> 2027-01-02 22:55 更新（麦芒 6 硬件只读巡检脚本与真机结果）：新增 `tools/rne-4.4-kpm-susfs/scripts/hardware_check_rne.sh`，只读检查相机枚举、蓝牙服务、AudioService/音频流、Wi-Fi 连接与 VALIDATED、qtaguid 流量计数、SIM 与电池；真机输出 `HARDWARE_CHECK_OK`（`FAIL=0 WARN=4`），报告 `/Users/x/rne-rebuild-flash/hardware_20270102-225511.txt`。已确认 2 个摄像头设备（前/后）与华为相机包、蓝牙服务与系统包、`STREAM_MUSIC`/`STREAM_VOICE_CALL` 可读、Wi-Fi 已连 `wlan0` 且有 IPv4/IPv6/默认路由/VALIDATED、qtaguid 启用且 wlan0 有非零统计、电池 100%；WARN 为实际拍照、蓝牙配对/输出、扬声器出声与 SIM 未插（`READY,ABSENT`）的人工项。`VERSION` 升至 `0.0.15`。详见 [本轮记录](docs/20270102-2255-麦芒6硬件只读巡检脚本与真机结果-Doubao.md)、[当前开发进度](docs/20270102-2255-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2255-下一步待实现-Doubao.md)。
+
 > 2027-01-02 22:49 更新（麦芒 6 裸 fastboot 恢复脚本固化与真机验证）：新增 `tools/rne-4.4-kpm-susfs/scripts/fastboot_recover_rne.py`，用 pyusb 原始协议 `download:<size>` + `flash:kernel` 恢复 `kernel` 分区，强制 24 MiB 与 SHA-256 校验、内置 `fixedsrc`/`emergency`/`stock` 白名单、默认写完不自动重启；真机进入 fastboot 后实测 `probe` 得到 `max_download_size=471859200`（真实响应为十进制 `OKAY471859200\x00`，已兼容），`recover --target fixedsrc --reboot` 完成刷写并正常启动，`mmcblk0p30` 回读仍为 `7d8ac540...`，第三次启动验收通过。新增 10 项 Python 离线测试全过（原 21 项 shell mock 回归仍全过），项目根目录 `.venv` 安装 pyusb 1.3.1 并加入 `.gitignore`，`VERSION` 升至 `0.0.14`。详见 [本轮记录](docs/20270102-2249-麦芒6裸fastboot恢复脚本固化与真机验证-Doubao.md)、[当前开发进度](docs/20270102-2249-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2249-下一步待实现-Doubao.md)。
 
 > 2027-01-02 22:40 更新（麦芒 6 正式修复版内核华为云编译、刷入与两次重启验收）：在华为云 AI 开发者空间（DevStation）8 核容器用修复后的源码完整编译并打包成功（`BUILD_OK rc=0 time=264s`），产出 `kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（25,165,824 B，SHA-256 `7d8ac540...`；裸 Image `e84ed3df...`，banner `Sat Jan 2 22:34:40 CST 2027`）。已备份当前应急内核并刷入 `mmcblk0p30`，回读哈希一致；连续两次重启均在约 46–48 秒完成开机，`sys.boot_completed=1`、`system_server` 正常、`net.qtaguid_enabled=1`、`su -c id` root、A8 动态管理器启用，dmesg 出现 `sig_fallback: registered` 与签名校验失败日志（证明修复后的回退扫描实际执行且不再死锁），`boot_anr_count=0`。同步更新 `preflight_rne.sh`（门禁改为正式修复版 `7d8ac540...` / 应急版 `a596708f...`）、`postflash_check_rne.sh`（默认 banner 22:34:40、非 SUSFS 基线只告警）、修复 macOS Bash 3.2 中文标点解析，mock 回归 `PASS=21 FAIL=0`，`VERSION` 升至 `0.0.13`；真机预检 `PREFLIGHT_OK`、验收 `POSTFLASH_OK`。详见 [本轮记录](docs/20270102-2240-麦芒6正式修复版内核华为云编译刷入验收-Doubao.md)、[当前开发进度](docs/20270102-2240-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2240-下一步待实现-Doubao.md)。
@@ -54,6 +56,8 @@
 详细进度：[docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md](docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md)、[SUSFS 移植与验证报告](docs/20261108-0210-SUSFS-v2.3.0移植与编译验证-DeepSeek-V4.1-Flash.md)、[可刷镜像构建与产物](docs/20261108-0250-SUSFS可刷镜像构建与产物-DeepSeek-V4.1-Flash.md)
 
 ## 【下一步待实现】
+
+> 2027-01-02 22:55 更新：硬件只读巡检脚本已完成并在真机通过（`FAIL=0 WARN=4`）。下一步由人工完成相机成片、蓝牙配对、扬声器出声和插卡蜂窝验证，继续排查 `kpm-susfs` 启动失败根因并清理 A8 列表残留行。详见 [下一步待实现](docs/20270102-2255-下一步待实现-Doubao.md)。
 
 > 2027-01-02 22:49 更新：裸 fastboot 恢复脚本已固化并真机验证通过，手机当前稳定运行正式修复版。下一步继续排查 `kpm-susfs` 启动失败根因，逐项实测相机/蓝牙/音频/Wi-Fi/SIM，复核多次启动稳定性并清理 A8 超级用户列表残留行。详见 [下一步待实现](docs/20270102-2249-下一步待实现-Doubao.md)。
 
