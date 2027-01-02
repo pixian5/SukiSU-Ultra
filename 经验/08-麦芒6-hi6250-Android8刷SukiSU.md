@@ -104,3 +104,12 @@ su -c '/data/adb/ksud manager list'
 - **`--with-hello` 验收必须验证卸载**：只检查 load 和 list 不够，还要检查 load/unload 返回码，并在卸载后重新 `kpm list` 确认 `kpm-hello-demo` 消失；否则模块残留也可能报 `POSTFLASH_OK`。
 - **mock 回归要跑在 Linux 云主机时，脚本不能硬依赖 BSD `stat -f%z`**：统一用 `wc -c < file` 或跨平台封装；本轮 20 项 mock 用例全部通过（`PASS=20 FAIL=0`），覆盖错误/空分区路径、qtaguid 属性/ctrl/非基线哈希、hello load/unload 失败与卸载残留。
 - **Codex 深度审查可发现脚本级门禁缺口**：让 Codex CLI 只读审查后按报告限定文件修改，主代理复核差异并补齐遗漏（例如上述 Linux 兼容与回滚章节残留），最后用 mock 测试和 `bash -n` 收口；不要把“脚本打印了检查结果”当成已经完成断言。
+
+## 2027-01-02 21:02 更新：真机刷机失败与裸 fastboot 救机经验
+
+- **静态校验 + 回读哈希通过 ≠ 能启动**：`kernel_sukisu_4.4.23-kpm-susfs.img` 预检、写入、回读 SHA-256 全对，但真机重启后 USB 完全不枚举并进入 eRecovery；实验内核首刷前必须准备好可用的恢复路径，不能只依赖 eRecovery 在线固件或 ADB。
+- **eRecovery 在线下载不可靠**：华为已停止旧版本固件下载，且工厂数据重置只能清 `/data`，无法修复启动早期失败的内核；不要再反复点「下载最新版本和恢复」。
+- **AOSP fastboot 卡死 ≠ LK 不可写**：这台 RNE-AL00 的 LK 只答 `getvar:max-download-size`（`471859200`），其余 `getvar` 返回 `FAILCommand not allowed`；AOSP fastboot（37.0.3 和 29.0.6 都一样）在 `flash` 前查询 `partition-size:kernel` 会一直挂住。**直接走 fastboot USB 原始协议**：`download:<8hex size>` → 等 `DATA<size>` → 分块发镜像 → 等 `OKAY` → 发 `flash:kernel`，实际返回 `OKAY` 并成功恢复启动；之前“fastboot flash 全被拒绝”的结论是标准客户端查询路径导致的误判。
+- **重连首包丢失与重试**：新开 USB 连接后第一条 fastboot 命令可能无响应（`USBTimeoutError`），同一连接重发一次即可收到 `OKAY...`；写脚本时对无响应命令做重试，别立即判定设备不可用。
+- **重启后 ADB 不出现先排查 USB 模式**：工厂重置会关闭 USB 调试并清除授权；恢复后如果 `RNE-AL00` 暴露的是虚拟光盘 + `ff/48/01`（HiSuite/HDB），说明 USB 模式还在 HiSuite；下拉通知栏选「传输文件」（MTP）+ 开启 USB 调试 + 允许调试授权后，才会出现 ADB 的 `ff/42/01` 接口。
+- **恢复后验收基线**：`sys.boot_completed=1`、`RNE-AL00 8.0.0.378(C00)`、`ro.boot.flash.locked=0`、`verifiedbootstate=ORANGE`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在、内核 banner `4.4.23 #3 SMP PREEMPT Fri Jan 1 22:46:35 CST 2027` = qtaguid 基线；工厂重置会清掉 SukiSU 管理器 APK 与 manager 白名单，root 相关功能需重装后重验。
