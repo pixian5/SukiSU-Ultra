@@ -1,0 +1,80 @@
+# 麦芒 6（RNE-AL00 / hi6250 / Linux 4.4.23）SukiSU-Ultra + KPM + SUSFS 复现构建包
+
+本目录是 2027-01-02 在云主机上完成的内核构建可复现包。目标设备为 HUAWEI 麦芒 6 RNE-AL00（Android 8.0 / EMUI 8 / hi6250 / Linux 4.4.23），**本包只负责生成镜像，不包含任何手机会写操作**。
+
+## 目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `patches/hi6250-4.4.23-sukisu-kpm-susfs.patch` | 相对原始 hi6250 4.4 源码树的完整补丁：内置 SukiSU、KPM、SUSFS v2.4.0 4.4 适配、QTAGUID/Bastet、所有 4.4 兼容修改 |
+| `patches/kp-sukisu-4.4-compat.patch` | KernelPatch fork（`SukiSU-Nova/SukiSU_KernelPatch_patch` commit `1c5b608`）上的 4.4 兼容补丁：旧 GCC 编译、`do_ni_syscall` 回退、4.4 只保留 KPM 超级调用通道 |
+| `config/final.config` | 最终内核 `.config`（已确认全部 KCONFIG 符号） |
+| `config/device_kernel.config` | 原厂配置基线 |
+| `scripts/build_kernel.sh` | 一键复现：源码补丁 → 编译内核 → 编译 kpimg/kptools → 注入 KP → 打包 kernel.img |
+| `scripts/verify.sh` | 最终镜像静态自检：大小、gzip 解压、kptools `patched=true`、4.4 legacy 字符串 |
+| `scripts/pack_kernel_rne.py` | 复用原厂 `ANDROID!` 头/AVB0 块的 kernel 分区镜像打包脚本 |
+| `scripts/flash_kernel_rne.sh` | 麦芒 6 kernel 分区安全写入脚本：预检、备份当前 kernel、push 后手机端哈希校验、dd 写入、回读校验；不自动重启 |
+| `tools/` | `bc` 占位（HZ=100 预生成 timeconst）、signkernel 占位证书与脚本 |
+| `kpm/dev-hello/` | 最小 KPM 测试模块源码与已编译 `hello.kpm`（16 KB，SHA-256 `040e1e22...`） |
+| `rollback/` | 已知可启动 qtaguid 镜像、原厂 stock、本轮新镜像、Image-kp、SukiSU 管理器 APK，以及刷入/验收/回滚说明 `rollback/README.md`（大文件不提交 git 仓库，仅在本地产物包内） |
+
+## 一键构建
+
+前提：存在以下本机文件（未放本包里的 160 MB 原始源码与 29 MB 工具链）：
+
+- `/home/user/rne/hi6250-src.tar.gz`（原始 hi6250 源码，原始目录名 `android_kernel_huawei_hi6250-8-lineage-20/`）
+- `/home/user/rne/toolchain.tar.gz`（GCC 4.9 `aarch64-linux-android-`）
+- `/home/user/rne/pack/kernel_stock.img`（原厂 kernel 分区镜像，SHA-256 `a673eb2f1178b2fcfaed8aeefc369480903f770c0a549723c67b9cd6e0a7a056`，本包 `rollback/kernel_stock.img` 已有副本）
+
+```bash
+DOWNLOADS=/home/user/rne/repro-downloads
+mkdir -p "$DOWNLOADS"
+# 若当前目录没有上述大文件，可手动设置 SRC_TAR / TC_TAR / STOCK_IMG 路径
+WORK=/home/user/rne/repro-work SRC_TAR=/home/user/rne/hi6250-src.tar.gz \
+  TC_TAR=/home/user/rne/toolchain.tar.gz STOCK_IMG=/home/user/rne/pack/kernel_stock.img \
+  bash scripts/build_kernel.sh
+```
+
+输出位于 `$WORK/out/`：`arch/arm64/boot/Image`、`Image-kp`、`kernel_sukisu_4.4.23-kpm-susfs.img`、`kptools-info.txt`、`pack-info.txt`。完成后运行：
+
+```bash
+bash scripts/verify.sh "$WORK/out/kernel_sukisu_4.4.23-kpm-susfs.img"
+```
+
+## 关键构建事实
+
+- 内核实测可启动基线：`4.4.23 #3` QTAGUID 修复内核（`rollback/kernel_sukisu_4.4.23-qtaguid.img`，SHA-256 `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce`）。
+- 本轮最终镜像：`kernel_sukisu_4.4.23-kpm-susfs.img`，25,165,824 B，SHA-256 `aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2`；裸 `Image-kp` SHA-256 `135ea71b1115e5478aa3ded0302bf7ac6edbf33dbaaacf7e84a12a2c102f6d4f`。
+- 未注入 KP 的裸 Image：`e9c681b82052670924d91bf2e0bc12ea2a47093327641eb4eaadd571ac72803e`。
+- 最终配置确认：`CONFIG_KSU=y`、`CONFIG_KPM=y`、`CONFIG_KSU_SUSFS=y` 及 SUSFS 全部 11 项（SUS_PATH/SUS_MOUNT/SUS_KSTAT/SPOOF_UNAME/ENABLE_LOG/HIDE_KSU_SUSFS_SYMBOLS/SPOOF_CMDLINE_OR_BOOTCONFIG/OPEN_REDIRECT/PRIORITY_UID_FILTER/SUS_MAP），`CONFIG_NETFILTER_XT_MATCH_QTAGUID=y`、`CONFIG_HUAWEI_BASTET=y`；`CONFIG_KSU_DEBUG=n`、`CONFIG_KSU_FEATURE_ADBROOT=n`。
+
+## 4.4 兼容与安全边界（重要）
+
+- KernelPatch 在 4.4 上没有 `__arm64_sys_truncate` 完整 wrapper，KPM 超级调用回退挂到全局 `do_ni_syscall(struct pt_regs*)`；`sukisu_kpm_bridge()` 构造 EL1h `pt_regs`、双方魔数与 ABI 版本一致（MAGIC `0x53554b504d000002`、MAGIC2 `0x4b504d4252494447`、MAGIC3 `0x53554b494e544552`、ABI_VERSION 2）。
+- 4.4 上 `before_rest_init()` 安装完 KPM 超级调用后直接跳过 KP 的可选初始化（`hotpatch_init/bypass_kcfi/syscall_dispatch_init/resolve_struct/task_observer/selinux_sepolicy_boot_init/resolve_pt_regs`），避免 `copy_process.isra.62.part.63` 等拆分符号 hook 带来的启动风险；SukiSU 自身的 root、授权、SUSFS 不依赖这些 KP 可选功能。
+- 4.4 华为 sdcardfs 无 `SDCARDFS_I()`/`sdcardfs_lower_inode()`，`fs/susfs.c` 跳过 sdcardfs lower inode 的 SUS_PATH 专用标记（保留 else 分支），不影响其他 SUS_PATH 路径。
+- 以上仅为静态检查与镜像结构验证；**KPM/SUSFS 的真机启动与功能需要在手机刷入后验证**。未授权不刷机。
+
+## 可复现性固定参数与验证记录（2027-01-02）
+
+- KernelPatch 固定到 commit `1c5b608916357ac86a94cc736e235db1fac4a29d`，脚本对 `git clone` 做 3 次重试并应用 `patches/kp-sukisu-4.4-compat.patch`。
+- `kpimg` 的 `setup.c` 使用 `__TIME__`/`__DATE__`，脚本固定编译宏为 `-D__TIME__='"15:18:47"' -D__DATE__='"Jan  2 2027"'`，重建出的 `kpimg` SHA-256 为 `25092021b65ab35f11372a470cc569984a2b9480eb428fe3e3be3fa54ab904e6`，与发布镜像内注入的 kpimg 一致（`compile_time=15:18:47 Jan 2 2027`）。
+- 内核 banner 由 `scripts/mkcompile_h` 生成，脚本固定 `KBUILD_BUILD_VERSION=1`、`KBUILD_BUILD_USER=user`、`KBUILD_BUILD_HOST=vefaas-xagd2x3c-kcus50ir5x-dcs5f1020mbuvriokapg-sandbox`、`KBUILD_BUILD_TIMESTAMP='Sat Jan 2 13:47:57 +08 2027'`，对应裸 `Image` SHA-256 `e9c681b82052670924d91bf2e0bc12ea2a47093327641eb4eaadd571ac72803e`。
+- 2027-01-02 验证结果：对原始已编译 `out/`（裸 Image 哈希 `e9c681...`）执行步骤 5–7，得到 `Image-kp` SHA-256 `135ea71b1115e5478aa3ded0302bf7ac6edbf33dbaaacf7e84a12a2c102f6d4f`、kernel 分区镜像 SHA-256 `aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2`，与发布产物逐字节一致；`scripts/verify.sh` 通过（`patched=true`、镜像 25,165,824 B、gzip raw 37,138,000 B）。
+- 说明：`build_kernel.sh` 默认从干净 `$WORK` 全量编译；云主机当前执行窗口会在数分钟内回收长进程，本次从零 `make Image` 在 `kernel/`、`mm/` 阶段被中断（已产出 171 个 `.o`，未得到完整 `BUILD_OK`）。脚本已加入 `RESUME=1` 保留 `$OUT` 断点续编；全量干净编译需要在无进程回收限制的机器上跑完，或反复以 `RESUME=1` 续编。补丁 dry-run 全部通过、配置自检全部命中。
+
+## KPM 刷机后验收材料
+
+`kpm/dev-hello/hello.kpm` 是使用本项目 KernelPatch 示例编译的最小 KPM 测试模块（`KPM_NAME("kpm-hello-demo")`，16 KB，aarch64 relocatable ELF）。刷入并确认手机开机、管理器显示「工作中」后，在管理器 KPM 页面或通过对应加载入口加载 `hello.kpm`；预期 dmesg 出现 `kpm hello init`，模块列表可见 `kpm-hello-demo`。若加载失败，记录管理器报错和 `dmesg | grep -i -E 'kpm|kernelpatch|sukisu'`。
+
+
+## 刷入、验收与回滚
+
+完整步骤、校验值、刷后诊断命令与三个回滚场景见 [rollback/README.md](rollback/README.md)。核心边界：
+
+- 当前手机已知可启动基线为 `rollback/kernel_sukisu_4.4.23-qtaguid.img`；`rollback/kernel_sukisu_4.4.23-kpm-susfs.img` **未刷入、未做真机启动验证**。
+- 所有写入手机的操作必须由用户明确授权；`scripts/flash_kernel_rne.sh` 只负责在已开机系统上通过 root 通道写入 kernel 分区，写完不自动重启。
+- 若新内核无法启动且 adb 不可用，由于该机 `fastboot flash` 被禁止且原厂 recovery adbd 禁用，脚本无法远程回滚；需按既有恢复工具包/线下救砖流程恢复原厂 `kernel_stock.img`。
+
+
+> 仓库内 `SHA256SUMS` 仅覆盖随仓库提交的文件；`rollback/` 下的 `*.img`、`Image-kp`、`*.apk` 因体积不入 git，其 SHA-256 见 `rollback/README.md` 与本文件“最终镜像关键校验值”表（云主机原始包内 `SHA256SUMS` 覆盖全部 25 个文件）。

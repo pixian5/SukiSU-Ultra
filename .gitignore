@@ -38,3 +38,8 @@ __pycache__
 
 # 构建产物
 tools/notify-expand/build/
+
+# 麦芒 6 复现包大文件不入 git
+tools/rne-4.4-kpm-susfs/rollback/*.img
+tools/rne-4.4-kpm-susfs/rollback/Image-kp
+tools/rne-4.4-kpm-susfs/rollback/*.apk

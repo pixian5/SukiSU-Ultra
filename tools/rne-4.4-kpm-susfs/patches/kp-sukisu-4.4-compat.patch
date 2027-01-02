@@ -1,0 +1,153 @@
+diff --git a/kernel/Makefile b/kernel/Makefile
+index 8d049af..0ec39cc 100644
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -16,6 +16,8 @@ X86_OBJCOPY ?= objcopy
+ 
+ CFLAGS += -Wall -fno-builtin -std=gnu11 -nostdinc -mgeneral-regs-only -ffixed-x18
+ CFLAGS += -g
++CFLAGS += -fno-omit-frame-pointer
++CFLAGS += -fno-pic -fno-pie -fvisibility=hidden
+ 
+ # kpimg-x86 links at 0 and runs from wherever it was injected, and the linker
+ # script keeps no relocations, so every reference has to be RIP-relative.
+@@ -93,13 +95,13 @@ ${X86_TARGET}.elf: ${X86_OBJS} kpimg-x86.lds
+ 	${X86_LD} -m elf_x86_64 -nostdlib -static -no-pie -Tkpimg-x86.lds -o $@ ${X86_OBJS}
+ 
+ x86/%.x86.o: x86/%.c
+-	${X86_CC} $(X86_CFLAGS) -Iinclude -I. -c -O2 -o $@ $<
++	${X86_CC} $(X86_CFLAGS) -Iinclude -I. -c -Os -o $@ $<
+ 
+ x86/%.x86.o: x86/%.S
+ 	${X86_CC} $(X86_CFLAGS) -Iinclude -I. -c -o $@ $<
+ 
+ %.x86.o: %.c
+-	${X86_CC} $(X86_CFLAGS) $(X86_INCLUDE) -c -O2 -o $@ $<
++	${X86_CC} $(X86_CFLAGS) $(X86_INCLUDE) -c -Os -o $@ $<
+ 
+ # puff needs INFLATE_ALLOW_INVALID_DISTANCE for the x86 build too
+ base/puff/puff.x86.o: base/puff/puff.c
+@@ -113,7 +115,7 @@ base/setup.o: ../version
+ x86/setup.x86.o: ../version
+ 
+ %.o: %.c
+-	${CC} $(CFLAGS) $(INCLUDE) -c -O2 -o $@ $<
++	${CC} $(CFLAGS) $(INCLUDE) -c -Os -o $@ $<
+ 
+ base/sha256.o: base/sha256.c
+ 	${CC} $(CFLAGS) $(INCLUDE) -c -O0 -o $@ $<
+diff --git a/kernel/base/cache.S b/kernel/base/cache.S
+index cd7f0eb..68953a4 100644
+--- a/kernel/base/cache.S
++++ b/kernel/base/cache.S
+@@ -116,7 +116,7 @@ ENDPROC(__flush_dcache_all)
+  *	unification in a single instruction.
+  */
+ ENTRY(flush_cache_all)
+-	mov	x12, lr
++	mov	x12, x30
+ 	bl	__flush_dcache_all
+ 	mov	x0, #0
+ 	ic	ialluis				// I+BTB cache invalidate
+diff --git a/kernel/base/start.c b/kernel/base/start.c
+index 0a4cb49..0bed95f 100644
+--- a/kernel/base/start.c
++++ b/kernel/base/start.c
+@@ -567,7 +567,7 @@ static void log_regs()
+     // log_reg(ID_AA64ISAR2_EL1); // | R       | AArch64 Instruction Set Attribute Register 2
+     log_reg(ID_AA64MMFR0_EL1); // | R       | AArch64 Memory Model Feature Register 0
+     log_reg(ID_AA64MMFR1_EL1); // | R       | AArch64 Memory Model Feature Register 1
+-    log_reg(ID_AA64MMFR2_EL1); // | R       | AArch64 Memory Model Feature Register 2
++    // log_reg(ID_AA64MMFR2_EL1); // 旧汇编器不支持该寄存器名，跳过日志 // | R       | AArch64 Memory Model Feature Register 2
+     // log_reg(ID_AA64MMFR3_EL1); // | R       | AArch64 Memory Model Feature Register 3
+     // log_reg(ID_AA64MMFR4_EL1); // | R       | AArch64 Memory Model Feature Register 4
+     log_reg(ID_AA64PFR0_EL1); //  | R       | AArch64 Processor Feature Register 0
+@@ -756,6 +756,6 @@ int __attribute__((section(".start.text"))) __noinline start(uint64_t kimage_vof
+         "add sp, x10, #0x280\n"
+         "ret\n"
+         : : : "x10", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26",
+-              "x27", "x28", "x29", "x30", "memory");
++              "x27", "x28", "memory");
+     __builtin_unreachable();
+ }
+diff --git a/kernel/linux/arch/arm64/include/asm/cmpxchg.h b/kernel/linux/arch/arm64/include/asm/cmpxchg.h
+index a33b3f2..63a22ef 100644
+--- a/kernel/linux/arch/arm64/include/asm/cmpxchg.h
++++ b/kernel/linux/arch/arm64/include/asm/cmpxchg.h
+@@ -63,7 +63,7 @@ static inline unsigned long __xchg(unsigned long x, volatile void *ptr, int size
+                      : "memory");
+         break;
+     default:
+-        // BUILD_BUG();
++        break;
+     }
+ 
+     smp_mb();
+@@ -143,7 +143,7 @@ static inline unsigned long __cmpxchg(volatile void *ptr, unsigned long old, uns
+         break;
+ 
+     default:
+-        // BUILD_BUG();
++        break;
+     }
+ 
+     return oldval;
+diff --git a/kernel/patch/patch.c b/kernel/patch/patch.c
+index d3e0567..ec67409 100644
+--- a/kernel/patch/patch.c
++++ b/kernel/patch/patch.c
+@@ -71,6 +71,21 @@ static void before_rest_init(hook_fargs4_t *args, void *udata)
+     int rc = 0;
+     log_boot("entering init ...\n");
+ 
++    /* 4.4 兼容：先安装 SukiSU KPM 超级调用通道，避免后续 KP 初始化项在旧内核失败时被一并跳过 */
++    rc = sukisu_kpm_supercall_install();
++    log_boot("sukisu_kpm_supercall_install done: %d\n", rc);
++
++    /*
++     * 4.4 兼容加固：KPM 通道只需要前面的符号初始化和本次 do_ni_syscall hook。
++     * 后续 hotpatch/kcfi/syscall dispatcher/resolve_struct/task_observer/
++     * SELinux/pt_regs 属于 KP 可选功能，部分依赖 4.9+ 的布局与拆分符号；
++     * 在 4.4 上直接跳过，避免 copy_process.isra 等 hook 带来启动风险。
++     */
++    if (kver < VERSION(4, 5, 0)) {
++        log_boot("legacy 4.4 kernel: KPM supercall ready (rc=%d), skip optional KP init\n", rc);
++        return;
++    }
++
+     if ((rc = hotpatch_init())) goto out;
+     log_boot("hotpatch_init done: %d\n", rc);
+ 
+@@ -93,10 +108,6 @@ static void before_rest_init(hook_fargs4_t *args, void *udata)
+     // rc = supercall_install();
+     // log_boot("supercall_install done: %d\n", rc);
+ 
+-    /* Independent KPM channel: SukiSU may only appear later as an LKM. */
+-    rc = sukisu_kpm_supercall_install();
+-    log_boot("sukisu_kpm_supercall_install done: %d\n", rc);
+-
+     rc = kstorage_init();
+     log_boot("kstorage_init done: %d\n", rc);
+ 
+diff --git a/kernel/patch/sukisu/sukisu.c b/kernel/patch/sukisu/sukisu.c
+index 3f5bde9..dca8575 100644
+--- a/kernel/patch/sukisu/sukisu.c
++++ b/kernel/patch/sukisu/sukisu.c
+@@ -118,12 +118,15 @@ int sukisu_kpm_supercall_install(void)
+     int rc;
+     unsigned long addr;
+     if (installed) return 0;
+-    if (!has_syscall_wrapper) return -EOPNOTSUPP;
+     /* Hook the handler itself: a kernel direct call never enters invoke_syscall
+-     * or the global EL0 dispatcher. Prefer inline over the syscall table. */
++     * or the global EL0 dispatcher. Prefer inline over the syscall table.
++     * 4.4 兼容：4.4 没有 pt_regs 风格的 syscall wrapper，回退钩住
++     * do_ni_syscall(struct pt_regs *)，它同样只接受 pt_regs 指针且 EL0
++     * 真实调用时 pstate 为 EL0，通不过 before_supercall 的 EL1h 校验。 */
+     addr = kallsyms_lookup_name("__arm64_sys_truncate");
+     if (!addr) addr = kallsyms_lookup_name("__arm64_sys_truncate.cfi_jt");
+     if (!addr) addr = kallsyms_lookup_name("__arm64_sys_truncate.cfi");
++    if (!addr) addr = kallsyms_lookup_name("do_ni_syscall");
+     if (!addr) return -ENOENT;
+     rc = hook_wrap1((void *)addr, before_supercall, 0, 0);
+     if (!rc) installed = 1;

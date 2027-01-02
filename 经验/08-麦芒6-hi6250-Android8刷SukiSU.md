@@ -64,3 +64,21 @@ su -c '/data/adb/ksud manager list'
 - 本地 Gradle 构建管理器 APK 前必须在 `manager/app/src/main/jniLibs/arm64-v8a/libksud.so` 放一份 uapi 6 的 ksud 二进制（该文件被 `.gitignore` 忽略，官方 CI 会从 userspace 构建后拷入；本次直接从设备 `/data/adb/ksud` 导出 ksud 4.3.0-r2）。缺它时管理器还能显示「工作中」，但 `App Profile` 页切换超级用户会弹「更新 App Profile 失败！」且 logcat 没有 ksud 日志；`ksud::cli: command: Profile { GetSepolicy }` 也会报 ENOENT。
 - 本分支没有自动 root 授权弹窗：未授权 UID 执行 `/system/bin/su` 由 `sucompat` 直接放行到原始 syscall，因系统本来无该文件而返回 `ENOENT`。正确流程是在管理器「超级用户」列表点开目标 App 的「超级用户」（或临时 Root）开关手动授权，授权后 `su -c id` 立即得到 `uid=0(root) context=u:r:ksu:s0`。
 - 授权持久化文件 `/data/adb/ksu/.allowlist` 属主必须是 `root:root`（`u:object_r:adb_data_file:s0`，644）。手动 `adb push` / `cp` 方式覆盖后属主变成 `shell:shell`，内核 `save_allow_list create file failed: -126`（ENOKEY）写回失败；`chown root:root` 后管理器切换开关会在数秒内由内核成功写回（文件含 `com.android.shell` 与目标 App 两条 784 字节记录）；重启日志出现 `load_allow_uid, name: ..., allow: 1` 且 App 继续拿到 root。
+
+
+## 2027-01-02 16:30 更新：4.4 KernelPatch 加固、KPM/SUSFS 复现包与 Android 8 虚拟机测试
+
+- **4.4 上不要保留 KP 可选初始化**：KernelPatch 的 `before_rest_init()` 在 4.4 上安装完 KPM 超级调用后应直接返回（`kver < VERSION(4, 5, 0)`），跳过 `hotpatch_init/bypass_kcfi/syscall_dispatch_init/resolve_struct/task_observer/kstorage_init/selinux_sepolicy_boot_init/resolve_pt_regs/android_sepolicy_flags_fix`；因为 kptools 会把 4.4 的 `copy_process` 解析为拆分符号 `copy_process.isra.62.part.63`，继续 hook 可选初始化会给启动带来风险。KPM 超级调用回退到 `do_ni_syscall(struct pt_regs*)` 与 SukiSU 桥接 ABI 2 匹配，可保留。
+- **复现包位置**：`tools/rne-4.4-kpm-susfs/`（完整源码补丁 29 修改 + 179 新增、KP 兼容补丁、最终配置、一键构建/校验/安全刷写脚本、`kpm/dev-hello/hello.kpm`、`rollback/README.md`）；大镜像和 APK 不入 git。最终镜像 `kernel_sukisu_4.4.23-kpm-susfs.img` SHA-256 `aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2`，尚未刷手机验证。
+- **刷写安全**：`scripts/flash_kernel_rne.sh` 只做预检/备份当前 kernel/推送手机端校验/dd 写入/回读校验，不自动重启；该机无 fastboot 刷写权限且原厂 recovery adbd 禁用，刷入未知内核前必须接受无法远程回滚的风险。
+- **Android 8 管理器测试在 Instabox 上做**：在 Instabox 沙箱用 QEMU 纯 TCG 安装 Android-x86 64-bit 8.1-r6，通过 `hostfwd 5555` 连 adb；QEMU 加 `-usb -device usb-tablet`，VNC 控制需完成完整 RFB 握手（SetPixelFormat/SetEncodings/FramebufferUpdateRequest）鼠标坐标才准确。Android-x86 无 KVM 时冷启动约 4–5 分钟。Instabox 容器被平台重启后 QEMU 进程会消失，`data.img` 可能带脏 journal 导致启动落入 `x86_64:/ #` 维护 shell：用 `qemu-img convert -O raw -S 4k` 转 raw，`losetup -o 1048576`（MBR 分区起点）后 `e2fsck -fy`，再转回 qcow2 即可恢复，无需重装。该虚拟机不含 SukiSU/KernelPatch x86_64 驱动，只能测管理器 UI/API 27 兼容性，不能替代真机 root/KPM/SUSFS 验证。
+
+
+## 2027-01-02 17:40 更新：虚拟机实测结果与可复现构建固定参数
+
+- Instabox Android-x86 8.1-r6（API 27）实测通过：冷启动约 6 分钟进 SetupWizard → 选 `VirtWifi` → `adb connect 127.0.0.1:5555` 上线（`adb devices` 不会自动列出，必须手动 connect）→ 设置 `device_provisioned`/`user_setup_complete` 并禁用 SetupWizard → 选 Launcher3 默认桌面。
+- SukiSU 管理器 APK 安装前必须先关闭包校验：`settings put global package_verifier_enable 0`、`settings put global verifier_verify_adb_installs 0`、`settings put global upload_apk_enable 0`，否则 `adb install`/`pm install` 会卡在 PackageManager 会话（`/data/app/vmdl*.tmp`，defcontainer 不返回）。关闭后 `adb push` 到 `/data/local/tmp` 再 `pm install -r` 立即成功。
+- 启动管理器 `com.sukisu.ultra.a8/com.sukisu.ultra.ui.MainActivityAliasDefaultStatic` 时会先弹 Android-x86 内置 Superuser 授权（`com.android.settings/.cyanogenmod.superuser.MultitaskSuRequestActivity`）；点 Allow 后主界面正常显示，显示 `No SukiSU driver detected on your kernel, wrong kernel? Unsupported` 属预期（Android-x86 内核 4.19 无 SukiSU 驱动）；logcat 无 FATAL EXCEPTION/ANR。TCG 下首帧约 40 秒是慢，不是卡死。
+- Instabox 沙箱约每小时被平台重启一次，QEMU 会被杀；测试需在同一次启动内完成，`data.img` 若留下脏状态可用 raw+`e2fsck` 修复，严重时清空 `/android-8.1-r6/data` 重新首次启动。
+- 可复现构建固定参数：kpimg 用 `-D__TIME__='"15:18:47"' -D__DATE__='"Jan  2 2027"'` 可重建出与发布一致的 kpimg（SHA-256 `25092021...`）；内核用 `KBUILD_BUILD_VERSION=1`、`KBUILD_BUILD_USER=user`、`KBUILD_BUILD_HOST=vefaas-xagd2x3c-kcus50ir5x-dcs5f1020mbuvriokapg-sandbox`、`KBUILD_BUILD_TIMESTAMP='Sat Jan 2 13:47:57 +08 2027'` 可复现同一 banner；`scripts/build_kernel.sh` 的 `signkernel` 路径为 `$(cd "$SRC/../.." && pwd)/build/tools/signkernel`，KP kernel 的 `clean` 目标也必须传 `TARGET_COMPILE` 才会真正清理 `.o`。
+- 云主机当前会话会回收数分钟级的长构建进程；`build_kernel.sh` 加 `RESUME=1` 可保留 `out` 断点续编，从零全量编译需在无回收限制环境执行。

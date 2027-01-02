@@ -1,0 +1,8 @@
+#!/bin/sh
+# 本地兼容占位：SYSTEM_TRUSTED_KEYS 为空时生成空证书列表
+if [ $# -ge 2 ]; then
+  openssl x509 -in "$1" -outform DER -out "$2" 2>/dev/null || : > "$2"
+else
+  : > "$1"
+fi
+exit 0

@@ -8,6 +8,8 @@
 
 ## 【当前开发进度】
 
+> 2027-01-02 17:40 更新（麦芒 6 4.4 KPM/SUSFS 内核加固与 Android 8 虚拟机测试）：完成 KernelPatch 4.4 初始化加固（4.4 仅保留 KPM 超级调用通道，跳过会 hook 到 `copy_process.isra.62.part.63` 等拆分符号的 KP 可选初始化），重新注入打包 `kernel_sukisu_4.4.23-kpm-susfs.img`（25,165,824 B，SHA-256 `aefdb584...f44b59f2`，`verify.sh` 静态校验通过），并整理可复现构建包 `tools/rne-4.4-kpm-susfs/`（完整源码补丁、KP 兼容补丁、配置、一键构建/校验/安全刷写脚本、KPM 测试模块与 rollback 清单）。2027-01-02 17:40 复现包已同步 `tools/rne-4.4-kpm-susfs/`，`SHA256SUMS` 25 个文件校验通过；固定 kpimg 时间宏与 `KBUILD_BUILD_*` 后，用已有裸 `Image`（`e9c681...`）执行步骤 5–7 重建出逐字节一致的 `Image-kp`（`135ea...`）和 kernel 镜像（`aefdb584...`）；从零全量编译受云主机执行窗口限制未跑完（到 kernel/mm，171 个 `.o`，支持 `RESUME=1` 续编）。 在 Instabox 沙箱安装 Android-x86 64-bit 8.1-r6（API 27）虚拟机并完成测试：Android-x86 8.1-r6（API 27）已成功启动并连上 adb；安装 `com.sukisu.ultra.a8`（v0.0.7）后启动管理器，弹出内置 Superuser 授权、允许后主界面正常显示，无闪退；因虚拟机内核无 SukiSU 驱动，界面显示 Unsupported，root/KPM/SUSFS/App 详情页等驱动相关功能未在 VM 验证。 **本轮未刷手机**；新镜像仍需用户授权后按 `rollback/README.md` 刷入真机验证 KPM/SUSFS。详见 [本轮记录](docs/20270102-1630-麦芒6KPM-SUSFS复现包与Android8虚拟机测试-Doubao.md)、[当前开发进度](docs/20270102-1630-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-1630-下一步待实现-Doubao.md)。
+
 > 2027-01-02 00:06 更新（麦芒 6 Android 8 管理器修复落地）：自编管理器补齐缺失的 `arm64-v8a/libksud.so`（ksud 4.3.0-r2 / uapi 6）后，App Profile 页切换「超级用户」不再报「更新 App Profile 失败」；测试 App `com.test.rootreq` 在管理器手动开启开关后 `su -c id` 输出 `uid=0(root) ... context=u:r:ksu:s0`，授权记录写入 `/data/adb/ksu/.allowlist` 并连续跨两次重启生效，开机 `am_anr` 为 0。注意本分支无自动授权弹窗，需在管理器「超级用户」列表手动授权（未授权 App 执行 `/system/bin/su` 仍返回 ENOENT）。详见 [本轮修复记录](docs/20270102-0006-麦芒6Android8管理器兼容修复与普通App授权走通-Doubao.md)、[当前开发进度](docs/20270102-0006-当前开发进度-Doubao.md)。
 
 真机 root **已可用并验证通过**：自编 4.14 内核刷入 `boot_b` 后正常开机，管理器显示「工作中」，授权成功；12 个分区只读备份与精确回退件均已就位。
@@ -41,6 +43,8 @@
 
 ## 【下一步待实现】
 
+> 2027-01-02 16:30 更新：麦芒 6 新内核 `kernel_sukisu_4.4.23-kpm-susfs.img` 已产出但**尚未刷入手机**；需用户明确授权后先按 `tools/rne-4.4-kpm-susfs/rollback/README.md` 备份并写入（脚本写完不自动重启），再验收 KPM `hello.kpm` 加载、SUSFS 状态、root 与 QTAGUID/ANR 项。本轮清单见 [下一步待实现](docs/20270102-1630-下一步待实现-Doubao.md)。
+
 > 2027-01-02 更新：按规则将本轮管理器源码修改归档为 `camellian-susfs-v0.0.7`（versionName `camellian-susfs-v0.0.7`、versionCode 41261），最终 APK 回填校验值；麦芒 6 剩余待办（KPM/SUSFS、硬件逐项实测、回锁未执行、可选的内核 `do_persistent_allow_list()` 稳健化）见 [下一步待实现清单](docs/20270102-0006-下一步待实现-Doubao.md)。本轮已确认：管理器 Android 8 详情页不再崩溃、普通 App 手动授权与重启持久化已走通。
 
 1. **刷机并真机验证（需用户明确说「刷机」）**：以 `camellian-susfs-v0.0.6` 发布页资产为准（先核对校验值）→ 确认管理器「工作中」、后台有 root 子进程、内核日志出现 `susfs is initialized! version: v2.3.0`、`ksud susfs status` 显示 `v2.3.0 / NON-GKI`、特性列表不再出现 `CONFIG_KSU_SUSFS_SUS_MAP`、四条不支持的命令明确报错，再用 Momo 复测隐藏效果。**不要用 `adb shell su` 判断成败**。若改刷 v0.0.5 的 1.4.2 路线，判据相应改为 `1.4.2 / NON-GKI`；
@@ -64,6 +68,7 @@
 
 - [文档索引.md](文档索引.md)：`docs/` 下每份文档的一句话说明。
 - [经验/](经验/)：按类别整理的项目经验与避坑清单，供快速上手。
+- [tools/rne-4.4-kpm-susfs/](tools/rne-4.4-kpm-susfs/)：麦芒 6（hi6250 / 4.4.23）KPM+SUSFS 可复现构建包、KPM 测试模块、安全刷写脚本与回滚说明（大镜像/APK 不入库）。
 - [docs/README.md](docs/README.md)：上游项目说明与全部分析报告索引。
 
 ## 当前设备状态速查
