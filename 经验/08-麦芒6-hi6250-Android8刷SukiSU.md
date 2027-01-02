@@ -82,3 +82,16 @@ su -c '/data/adb/ksud manager list'
 - Instabox 沙箱约每小时被平台重启一次，QEMU 会被杀；测试需在同一次启动内完成，`data.img` 若留下脏状态可用 raw+`e2fsck` 修复，严重时清空 `/android-8.1-r6/data` 重新首次启动。
 - 可复现构建固定参数：kpimg 用 `-D__TIME__='"15:18:47"' -D__DATE__='"Jan  2 2027"'` 可重建出与发布一致的 kpimg（SHA-256 `25092021...`）；内核用 `KBUILD_BUILD_VERSION=1`、`KBUILD_BUILD_USER=user`、`KBUILD_BUILD_HOST=vefaas-xagd2x3c-kcus50ir5x-dcs5f1020mbuvriokapg-sandbox`、`KBUILD_BUILD_TIMESTAMP='Sat Jan 2 13:47:57 +08 2027'` 可复现同一 banner；`scripts/build_kernel.sh` 的 `signkernel` 路径为 `$(cd "$SRC/../.." && pwd)/build/tools/signkernel`，KP kernel 的 `clean` 目标也必须传 `TARGET_COMPILE` 才会真正清理 `.o`。
 - 云主机当前会话会回收数分钟级的长构建进程；`build_kernel.sh` 加 `RESUME=1` 可保留 `out` 断点续编，从零全量编译需在无回收限制环境执行。
+
+
+## 2027-01-02 18:15 更新：刷机前预检/验收脚本与准备经验
+
+- 刷机前先跑 `scripts/preflight_rne.sh`（只读检查 + `adb exec-out su -c 'dd if=... bs=65536'` 流式备份当前 kernel 到 `$OUT_DIR/kernel_preflight_<TS>.img` + `.sha256`），脚本会校验本地 4 个材料的 SHA-256 与大小、普通 shell 必须 uid 2000 且 `LD_PRELOAD` 为空、root 上下文 `u:r:ksu:s0`、`adb_root --config` 不得启用、`net.qtaguid_enabled=1` 且 `/proc/net/xt_qtaguid/ctrl` 存在、kernel 分区 `mmcblk0p30` 49152 扇区、A8 包与动态管理器证书哈希匹配；看到 `PREFLIGHT_OK` 再考虑写入。
+- `flash_kernel_rne.sh` 已加 `adb_root` 持久配置检查：`Status: enabled` 或 `Value: 1` 立即 `die` 拒绝写入；读不到配置只 WARN。不能只在文档里提醒，脚本级阻断可防止重演 adb shell 被 `LD_PRELOAD` 污染的事故。
+- `postflash_check_rne.sh` 刷后只读验收报告落盘；`--with-hello` 才 push/加载/卸载 `hello.kpm`（SHA-256 `040e1e22...`，检查 `kpm-hello-demo` 与 dmesg `kpm hello init`）。默认 banner 断言 `Sat Jan 2 13:47:57 +08 2027`，可用 `EXPECT_BANNER` 覆盖或置空跳过，刷其他构建时必须显式覆盖或跳过，否则会按旧 banner 误判。
+- 无手机的回归测试用 `tests/mock_adb.sh` + `tests/test_rne_scripts.sh`（11 项，全部 `PASS=11 FAIL=0`），覆盖 preflight 成功/`adb_root` 拦截/`LD_PRELOAD` 拦截、flash 成功/回读不一致中止/期望哈希不符中止、postflash 只读/`--with-hello`/旧 banner 失败、flash 直接拦截 `adb_root`、`verify.sh` 无 kptools 的 macOS 兼容模式。`verify.sh` 在 Mac 上不要强依赖 Linux `kptools`，找不到时打印 WARN 跳过 `patched=true`，仍验证镜像大小、gzip 与 legacy 字符串。
+- `ksud manager add <package> <cert_size> <hash>` 的 `781` 是证书大小 `cert_size`，不是 UID；`ksud` 会从 `/data/system/packages.list` 自动查当前 UID。卸载重装后只要重跑 `manager add com.sukisu.ultra.a8 781 fe8121...` 即可，不要手工把 781 当 UID 写错。
+- 原厂回滚 stock 在 Mac 的路径是 `~/rne-rebuild-flash/kernel_stock.img`（与 `~/rne-al00-recovery-kit/stock/nv_backup_rne_al00/kernel.img` 相同），`rollback/README.md` 原写成 `~/rne-rebuild-flash/stock/nv_backup_rne_al00/kernel.img` 是错的，已修；执行单里给 `shasum -a 256 -c SHA256SUMS-rne-flash.txt` 一键校验 6 个材料。
+- A8 管理器签名 keystore `~/rne-rebuild-flash/manager-build/sukisu-a8.jks` 存在但口令未知：不影响已签名 APK 安装与刷机，但未来重签更新 APK 需找回口令或重建 keystore 并重新登记动态管理器白名单。
+- Instabox Android-x86 8.1 虚拟机的 A8 管理器首页只有 `Unsupported` 状态卡和 Support Us 区域，当前没有可进入的驱动/KPM/SUSFS 页面；点击状态卡/左上角都不闪退、无 FATAL/ANR，但驱动相关功能不能靠该 VM 验证，只能验证 UI/API 27 兼容性。
+- 刷机前本地准备清单：`~/rne-rebuild-flash/刷机执行单.md`（含预检、刷写、首次重启、`postflash_check_rne.sh --with-hello`、管理器重装、三类回滚和打勾清单）、`SHA256SUMS-rne-flash.txt`、`apk-info.txt`、`hello.kpm` 副本；恢复工具包 `verify_kit.sh` 全过（83 个清单文件、24 个原厂分区镜像）。

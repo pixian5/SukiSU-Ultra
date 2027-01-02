@@ -25,6 +25,15 @@ shasum -a 256 kernel_sukisu_4.4.23-kpm-susfs.img Image-kp kernel_sukisu_4.4.23-q
 bash ../scripts/verify.sh rollback/kernel_sukisu_4.4.23-kpm-susfs.img
 ```
 
+刷机前一键只读预检与脚本回归（均在 Mac 上执行；预检只读手机并流式备份当前 kernel，不写分区）：
+
+```bash
+cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs
+bash tests/test_rne_scripts.sh          # mock 回归测试，不连接手机
+cd scripts
+./preflight_rne.sh                      # 连接手机后：本地材料校验 + 设备/root/QTAGUID/adb_root/分区检查 + kernel 备份
+```
+
 ## 二、刷入前必须接受的风险
 
 - 目标分区：`/dev/block/platform/hi_mci.0/by-name/kernel` → `/dev/block/mmcblk0p30`（49152 扇区 = 25,165,824 字节）。
@@ -46,7 +55,7 @@ cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs/scripts
   aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2
 ```
 
-脚本流程：设备/机型/启动状态检查 → root 通道检查 → 备份当前 `kernel` 到 `~/rne-rebuild-flash/kernel_before_<时间>.img` → push 新镜像并在手机端 `sha256sum` 校验 → `dd bs=65536` 写入 + `sync` → 回读分区并校验 SHA-256。**脚本最后不会自动重启**；确认回读哈希等于期望值后再手动 `adb reboot`。
+脚本流程：设备/机型/启动状态检查 → root 通道检查 → 确认 `adb_root` 持久配置未启用 → 备份当前 `kernel` 到 `~/rne-rebuild-flash/kernel_before_<时间>.img` → push 新镜像并在手机端 `sha256sum` 校验 → `dd bs=65536` 写入 + `sync` → 回读分区并校验 SHA-256。**脚本最后不会自动重启**；确认回读哈希等于期望值后再手动 `adb reboot`。
 
 ### 方式 B：手动命令（与上轮验收流程一致）
 
@@ -85,7 +94,14 @@ shasum -a 256 "$HOME/rne-rebuild-flash/k_readback_kpm.img"          # 必须等�
 
 ## 四、刷入后的验收与诊断
 
-重启后等待 `sys.boot_completed=1`，依次执行：
+重启后等待 `sys.boot_completed=1`，可先跑自动只读验收脚本（报告保存到 `~/rne-rebuild-flash/postflash_<时间>.txt`；加 `--with-hello` 会额外推送并加载 `hello.kpm` 做 KPM 冒烟）：
+
+```bash
+cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs/scripts
+./postflash_check_rne.sh --with-hello
+```
+
+也可以手工依次执行：
 
 ```bash
 ADB="$HOME/Library/Android/sdk/platform-tools/adb"
@@ -133,9 +149,11 @@ adb reboot
 如需刷回原厂内核：
 
 ```bash
-./flash_kernel_rne.sh /Users/x/rne-rebuild-flash/stock/nv_backup_rne_al00/kernel.img \
+./flash_kernel_rne.sh /Users/x/rne-rebuild-flash/kernel_stock.img \
   a673eb2f1178b2fcfaed8aeefc369480903f770c0a549723c67b9cd6e0a7a056
 ```
+
+（`kernel_stock.img` 与 `~/rne-al00-recovery-kit/stock/nv_backup_rne_al00/kernel.img` 是同一份原厂镜像。）
 
 刷回 qtaguid 后验收：`net.qtaguid_enabled=1`、根目录 `/proc/net/xt_qtaguid` 恢复、无开机 system ANR、root 与动态管理器正常、管理器显示「工作中」。
 
@@ -150,7 +168,7 @@ adb reboot
 adb install -r SukiSU_A8_camellian-susfs-v0.0.7_41261-release.apk
 ```
 
-卸载重装导致 UID 变化时，需要用 root 通道重新登记动态管理器白名单：
+卸载重装导致 UID 变化时，需要用 root 通道重新登记动态管理器白名单（`781` 是签名证书大小 `cert_size`，不是 UID；`ksud manager add` 会自动从 `/data/system/packages.list` 查询当前包 UID）：
 
 ```bash
 adb shell "su -c '/data/adb/ksud manager add com.sukisu.ultra.a8 781 fe8121f79c3dda5ca790ad11451aca673cf97fd6f7207db10a8cf65c49612957'"

@@ -49,6 +49,15 @@ SECTORS="$(rsh "cat /sys/block/mmcblk0/mmcblk0p30/size" | tr -d '\r')"
 echo "mmcblk0p30 sectors=$SECTORS"
 [ "$SECTORS" = "49152" ] || die "kernel 分区扇区数不是 49152（24 MiB）"
 
+say "1b. adb_root 持久配置检查"
+FEAT="$(rsh "/data/adb/ksud feature get adb_root --config" 2>/dev/null | tr -d '\r' || true)"
+echo "$FEAT"
+if echo "$FEAT" | grep -qi 'Status: enabled\|Value: 1'; then
+    die "adb_root 持久配置处于启用状态，拒绝刷写；请先按 docs/20270101-1100 关闭"
+elif [ -z "$FEAT" ]; then
+    echo "WARN: 未能读取 adb_root 持久配置（继续前请人工确认已关闭）"
+fi
+
 say "2. 备份当前 kernel 到本地"
 TS="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$OUT_DIR/kernel_before_${TS}.img"

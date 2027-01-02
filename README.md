@@ -8,6 +8,8 @@
 
 ## 【当前开发进度】
 
+> 2027-01-02 18:15 更新（麦芒 6 刷机前只读预检与准备）：新增 `preflight_rne.sh`（刷前只读检查 + 流式备份当前 kernel，输出 `PREFLIGHT_OK/FAIL`）与 `postflash_check_rne.sh`（刷后只读验收，`--with-hello` 可加载/卸载 `hello.kpm`）；`flash_kernel_rne.sh` 新增 `adb_root` 启用拦截；`verify.sh` 兼容 macOS 无 kptools；新增 mock adb 回归测试 11 项全部通过（`PASS=11 FAIL=0`）。本地生成 `/Users/x/rne-rebuild-flash/刷机执行单.md`、`SHA256SUMS-rne-flash.txt`、`apk-info.txt`，恢复工具包 83 个文件校验通过；Instabox Android 8 虚拟机补充点击不闪退但仍显示 Unsupported，无法验证驱动；云主机后台全量续编仍在进行。**本轮未刷手机、未写手机分区**；需用户连接手机授权后先跑 `preflight_rne.sh`。详见 [本轮记录](docs/20270102-1815-麦芒6刷机前只读预检验收脚本与执行清单-Doubao.md)、[当前开发进度](docs/20270102-1815-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-1815-下一步待实现-Doubao.md)。
+
 > 2027-01-02 17:40 更新（麦芒 6 4.4 KPM/SUSFS 内核加固与 Android 8 虚拟机测试）：完成 KernelPatch 4.4 初始化加固（4.4 仅保留 KPM 超级调用通道，跳过会 hook 到 `copy_process.isra.62.part.63` 等拆分符号的 KP 可选初始化），重新注入打包 `kernel_sukisu_4.4.23-kpm-susfs.img`（25,165,824 B，SHA-256 `aefdb584...f44b59f2`，`verify.sh` 静态校验通过），并整理可复现构建包 `tools/rne-4.4-kpm-susfs/`（完整源码补丁、KP 兼容补丁、配置、一键构建/校验/安全刷写脚本、KPM 测试模块与 rollback 清单）。2027-01-02 17:40 复现包已同步 `tools/rne-4.4-kpm-susfs/`，`SHA256SUMS` 25 个文件校验通过；固定 kpimg 时间宏与 `KBUILD_BUILD_*` 后，用已有裸 `Image`（`e9c681...`）执行步骤 5–7 重建出逐字节一致的 `Image-kp`（`135ea...`）和 kernel 镜像（`aefdb584...`）；从零全量编译受云主机执行窗口限制未跑完（到 kernel/mm，171 个 `.o`，支持 `RESUME=1` 续编）。 在 Instabox 沙箱安装 Android-x86 64-bit 8.1-r6（API 27）虚拟机并完成测试：Android-x86 8.1-r6（API 27）已成功启动并连上 adb；安装 `com.sukisu.ultra.a8`（v0.0.7）后启动管理器，弹出内置 Superuser 授权、允许后主界面正常显示，无闪退；因虚拟机内核无 SukiSU 驱动，界面显示 Unsupported，root/KPM/SUSFS/App 详情页等驱动相关功能未在 VM 验证。 **本轮未刷手机**；新镜像仍需用户授权后按 `rollback/README.md` 刷入真机验证 KPM/SUSFS。详见 [本轮记录](docs/20270102-1630-麦芒6KPM-SUSFS复现包与Android8虚拟机测试-Doubao.md)、[当前开发进度](docs/20270102-1630-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-1630-下一步待实现-Doubao.md)。
 
 > 2027-01-02 00:06 更新（麦芒 6 Android 8 管理器修复落地）：自编管理器补齐缺失的 `arm64-v8a/libksud.so`（ksud 4.3.0-r2 / uapi 6）后，App Profile 页切换「超级用户」不再报「更新 App Profile 失败」；测试 App `com.test.rootreq` 在管理器手动开启开关后 `su -c id` 输出 `uid=0(root) ... context=u:r:ksu:s0`，授权记录写入 `/data/adb/ksu/.allowlist` 并连续跨两次重启生效，开机 `am_anr` 为 0。注意本分支无自动授权弹窗，需在管理器「超级用户」列表手动授权（未授权 App 执行 `/system/bin/su` 仍返回 ENOENT）。详见 [本轮修复记录](docs/20270102-0006-麦芒6Android8管理器兼容修复与普通App授权走通-Doubao.md)、[当前开发进度](docs/20270102-0006-当前开发进度-Doubao.md)。
@@ -42,6 +44,8 @@
 详细进度：[docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md](docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md)、[SUSFS 移植与验证报告](docs/20261108-0210-SUSFS-v2.3.0移植与编译验证-DeepSeek-V4.1-Flash.md)、[可刷镜像构建与产物](docs/20261108-0250-SUSFS可刷镜像构建与产物-DeepSeek-V4.1-Flash.md)
 
 ## 【下一步待实现】
+
+> 2027-01-02 18:15 更新：麦芒 6 刷机前准备已补齐（预检/刷后验收脚本、11 项 mock 测试、执行单与 SHA256 清单）；下一步需用户连接手机后先跑 `preflight_rne.sh` 取得 `PREFLIGHT_OK` 与 kernel 备份，再在明确授权后按 `/Users/x/rne-rebuild-flash/刷机执行单.md` 刷入新内核并用 `postflash_check_rne.sh --with-hello` 验收；清单见 [下一步待实现](docs/20270102-1815-下一步待实现-Doubao.md)。
 
 > 2027-01-02 16:30 更新：麦芒 6 新内核 `kernel_sukisu_4.4.23-kpm-susfs.img` 已产出但**尚未刷入手机**；需用户明确授权后先按 `tools/rne-4.4-kpm-susfs/rollback/README.md` 备份并写入（脚本写完不自动重启），再验收 KPM `hello.kpm` 加载、SUSFS 状态、root 与 QTAGUID/ANR 项。本轮清单见 [下一步待实现](docs/20270102-1630-下一步待实现-Doubao.md)。
 
