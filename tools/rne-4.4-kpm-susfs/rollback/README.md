@@ -1,6 +1,8 @@
 # 麦芒 6（RNE-AL00）刷写与回滚清单
 
 > 本目录只保存镜像与 APK 文件，**本包不会自动刷写手机**。所有写入手机的操作必须由用户在明确授权后手动执行。当前手机使用的已知可启动内核是 `kernel_sukisu_4.4.23-qtaguid.img`；本轮新镜像 `kernel_sukisu_4.4.23-kpm-susfs.img` **尚未经过真机启动验证**。
+>
+> **2027-01-02 21:55 更新**：`kernel_sukisu_4.4.23-kpm-susfs.img` 已真机验证**启动失败**（无 USB/ADB、落 eRecovery），未定位根因前不要再次刷入；`kernel_sukisu_4.4.23-qtaguid.img`（`5abcdad0...`）在工厂重置后 `/data/app` 仅剩单个应用的 F2FS 内联目录上会触发 `fb_actor → is_manager_apk` 自死锁导致开机卡死（源码已修复，见 `docs/20270102-2155-*`）。当前手机实际运行的是在 qtaguid 基线上做 4 字节修补的应急恢复镜像 `kernel_sukisu_4.4.23-qtaguid-nofallback.img`（25,165,824 B，SHA-256 `a596708fc00acce67fa3849fe1377f9d75460ef40e4bea8421bfd284f5e9b2c6`，位于 `/Users/x/rne-rebuild-flash/`，禁用官方签名回退扫描但保留动态管理器白名单）。另外，裸 fastboot 协议 `download` + `flash:kernel` 已验证可写 `kernel` 分区，见 `docs/20270102-2102-*`。
 
 ## 一、文件与校验值
 
@@ -37,7 +39,7 @@ cd scripts
 ## 二、刷入前必须接受的风险
 
 - 目标分区：`/dev/block/platform/hi_mci.0/by-name/kernel` → `/dev/block/mmcblk0p30`（49152 扇区 = 25,165,824 字节）。
-- 该机型 `fastboot flash` 返回 `Command not allowed`，原厂 recovery 的 adbd 也是禁用状态，**没有可用的 fastboot/recovery adb 刷写通道**。如果新内核无法启动且系统连 adb 都起不来，就无法通过本脚本做软件回滚，只能走已备份的恢复工具包/线下救砖流程。
+- 该机型标准 `fastboot` 客户端在 `flash` 前查询 `getvar:partition-size` 会被受限 LK 卡住，因此 `fastboot flash` 表面返回 `Command not allowed`；实际可用 `pyusb` 走裸 fastboot USB 协议 `download:<size>` + `flash:kernel` 写 `kernel` 分区（2027-01-02 21:02 真机已恢复成功，脚本尚未固化）。原厂 recovery 的 adbd 仍为禁用状态。若新内核无法启动且系统连 adb 都起不来，无法通过本脚本做软件回滚，只能走裸 fastboot 或恢复工具包/线下救砖流程。
 - 因此刷入前先在已开机的旧内核里再次备份当前 `kernel` 分区，并确认回读校验通过后才能重启。
 - 刷机前如 `adb_root` 特性开启过，确认 `.feature_config` 里 `adb_root` 为禁用，避免 `adb shell` 被 `LD_PRELOAD` 污染。
 - 未获用户明确授权前**不执行**本节命令。

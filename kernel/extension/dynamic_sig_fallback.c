@@ -68,7 +68,7 @@ struct fb_dir_ctx {
     struct list_head *path_list;
     char *parent_dir;
     int depth;
-    bool matched;
+    char candidate_path[DATA_PATH_LEN];
 };
 
 static FILLDIR_RETURN_TYPE fb_actor(struct dir_context *ctx, const char *name, int namelen, loff_t off, u64 ino,
@@ -91,9 +91,15 @@ static FILLDIR_RETURN_TYPE fb_actor(struct dir_context *ctx, const char *name, i
     }
 
     if (d_type == DT_REG && namelen == 8 && !memcmp(name, "base.apk", 8)) {
-        if (!c->matched && is_manager_apk(dirpath))
-            c->matched = true;
-        return FILLDIR_ACTOR_CONTINUE;
+        /*
+         * Do not call is_manager_apk() here: readdir is still holding the
+         * directory's inline-data page lock on F2FS (4.4), and the nested
+         * path lookup in is_manager_apk() would try to lock the same page
+         * again and deadlock the caller (e.g. system_server at boot).
+         * Record the candidate and verify it after iterate_dir() returns.
+         */
+        strscpy(c->candidate_path, dirpath, DATA_PATH_LEN);
+        return FILLDIR_ACTOR_STOP;
     }
 
     if (d_type == DT_DIR && c->depth > 0) {
@@ -150,7 +156,6 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
                 .path_list = &data_path_list,
                 .parent_dir = pos->dirpath,
                 .depth = pos->depth,
-                .matched = false,
             };
             struct file *file;
 
@@ -183,10 +188,14 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
             iterate_dir(file, &ctx.ctx);
             filp_close(file, NULL);
 
-            if (!ctx.matched)
+            if (!ctx.candidate_path[0])
                 goto skip_iterate;
 
-            pr_info("sig_fallback: signed apk found at %s\n", pos->dirpath);
+            /* Path lookup must happen outside iterate_dir(); see fb_actor(). */
+            if (!is_manager_apk(ctx.candidate_path))
+                goto skip_iterate;
+
+            pr_info("sig_fallback: signed apk found at %s\n", ctx.candidate_path);
 
             {
                 char pkg[KSU_MAX_PACKAGE_NAME];

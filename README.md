@@ -8,6 +8,8 @@
 
 ## 【当前开发进度】
 
+> 2027-01-02 21:55 更新（麦芒 6 开机死锁修复与 root 恢复）：完成工厂重置后的 root 环境恢复（A8 管理器 + `.dynamic_managers` 单条白名单 + `ksud 4.3.0-r2` + Shell 授权 792 B），并在下一次重启时定位到新死锁：`dynamic_sig_fallback.c` 的 `fb_actor` 在 F2FS 内联目录 `readdir` 回调内调用 `is_manager_apk()`，嵌套路径查找重入同一 page 锁导致 `system_server` 卡死。仓库源码与完整构建补丁已修复（退出 `iterate_dir()` 后再校验候选 APK），补丁 dry-run 与 `ksu_main.o` 编译通过，`VERSION` 升到 `0.0.12`。因云主机 2 核全量编译过慢，对已知可启动 qtaguid 基线内核做 4 字节二进制修补（禁用签名回退扫描），产出 `kernel_sukisu_4.4.23-qtaguid-nofallback.img`（SHA-256 `a596708f...e9b2c6`）并写入 `mmcblk0p30`，连续两次重启验收通过：`sys.boot_completed=1`、`system_server` 正常、`su -c id` root、A8 管理器「工作中 / 版本 13000-6 / 1 超级用户」、动态白名单与 `.allowlist` 跨重启保持、`net.qtaguid_enabled=1`、`am_anr=0`。应急内核禁用官方签名回退扫描，待快速环境重编正式修复版替换。详见 [本轮记录](docs/20270102-2155-麦芒6开机system_server死锁修复与root恢复验收-Doubao.md)、[当前开发进度](docs/20270102-2155-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2155-下一步待实现-Doubao.md)。
+
 > 2027-01-02 21:02 更新（麦芒 6 真机刷机与恢复）：已按授权真机刷入 `kernel_sukisu_4.4.23-kpm-susfs.img` 并回读哈希一致，但新内核启动早期失败（无 USB/ADB，进入 eRecovery），工厂数据重置无效。随后通过音量下 + 电源进入 fastboot，在 Mac 上用 `pyusb` 直接发送原始 fastboot `download` + `flash:kernel`（绕过 AOSP fastboot 被受限 LK 的 getvar 卡住的问题），写回 `5abcdad0...d3bce` qtaguid 基线内核并重启成功进入系统。恢复后验收：`sys.boot_completed=1`、`RNE-AL00 8.0.0.378(C00)`、`flash.locked=0`/`ORANGE`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在、内核 `4.4.23 #3 ... Jan 1 22:46:35 CST 2027`。工厂重置清空了 `/data`、SukiSU 管理器和 USB 调试授权，ADB 已重新连接。新内核根因待排查。详见 [本轮记录](docs/20270102-2102-麦芒6kpm-susfs内核启动失败与裸fastboot恢复-Doubao.md)、[当前开发进度](docs/20270102-2102-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-2102-下一步待实现-Doubao.md)。
 
 > 2027-01-02 19:44 更新（麦芒 6 刷机脚本门禁加固）：在云主机用 Codex CLI 对 `tools/rne-4.4-kpm-susfs/` 完成只读审查并让它实施优化：flash/preflight 增加 kernel 分区路径严格等于 `/dev/block/mmcblk0p30` 的硬校验；preflight 将 qtaguid 属性/ctrl 节点/备份哈希等于 qtaguid 基线改为硬门禁；postflash `--with-hello` 检查 load/unload 返回码并复查卸载后列表；回滚文档删除手动 `dd` 写入/重启路径；补 mock 故障注入用例并修复 Linux 云主机 `stat` 兼容问题。回归测试 20 项全部通过（`PASS=20 FAIL=0`），`VERSION` 升到 `0.0.11`，`SHA256SUMS` 已同步。**本轮未连接手机、未刷机、未写手机分区**。详见 [本轮记录](docs/20270102-1944-麦芒6刷机脚本门禁加固与Codex审查修复-Doubao.md)、[当前开发进度](docs/20270102-1944-当前开发进度-Doubao.md)、[下一步待实现](docs/20270102-1944-下一步待实现-Doubao.md)。
@@ -48,6 +50,8 @@
 详细进度：[docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md](docs/20261108-0101-当前开发进度-DeepSeek-V4.1-Flash.md)、[SUSFS 移植与验证报告](docs/20261108-0210-SUSFS-v2.3.0移植与编译验证-DeepSeek-V4.1-Flash.md)、[可刷镜像构建与产物](docs/20261108-0250-SUSFS可刷镜像构建与产物-DeepSeek-V4.1-Flash.md)
 
 ## 【下一步待实现】
+
+> 2027-01-02 21:55 更新：手机已用 4 字节修补的 qtaguid 基线恢复并连续两次重启通过；下一步先在快速环境重编含源码修复的正式内核并替换应急内核，更新回滚清单/预检门禁/`postflash_check_rne.sh` banner 说明，整理裸 fastboot 恢复脚本，继续排查 kpm-susfs 启动失败并补硬件实测。详见 [下一步待实现](docs/20270102-2155-下一步待实现-Doubao.md)。
 
 > 2027-01-02 21:02 更新：手机已恢复进入 qtaguid 基线系统；下一步先重新安装 SukiSU A8 管理器并验证授权，再排查 `kpm-susfs` 内核启动早期失败根因，并把已验证的 `pyusb` 裸 fastboot `download` + `flash:kernel` 恢复流程整理成带校验的安全脚本。详见 [下一步待实现](docs/20270102-2102-下一步待实现-Doubao.md)。
 

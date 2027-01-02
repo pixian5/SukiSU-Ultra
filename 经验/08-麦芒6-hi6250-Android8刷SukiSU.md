@@ -113,3 +113,15 @@ su -c '/data/adb/ksud manager list'
 - **重连首包丢失与重试**：新开 USB 连接后第一条 fastboot 命令可能无响应（`USBTimeoutError`），同一连接重发一次即可收到 `OKAY...`；写脚本时对无响应命令做重试，别立即判定设备不可用。
 - **重启后 ADB 不出现先排查 USB 模式**：工厂重置会关闭 USB 调试并清除授权；恢复后如果 `RNE-AL00` 暴露的是虚拟光盘 + `ff/48/01`（HiSuite/HDB），说明 USB 模式还在 HiSuite；下拉通知栏选「传输文件」（MTP）+ 开启 USB 调试 + 允许调试授权后，才会出现 ADB 的 `ff/42/01` 接口。
 - **恢复后验收基线**：`sys.boot_completed=1`、`RNE-AL00 8.0.0.378(C00)`、`ro.boot.flash.locked=0`、`verifiedbootstate=ORANGE`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在、内核 banner `4.4.23 #3 SMP PREEMPT Fri Jan 1 22:46:35 CST 2027` = qtaguid 基线；工厂重置会清掉 SukiSU 管理器 APK 与 manager 白名单，root 相关功能需重装后重验。
+
+## 2027-01-02 21:55 更新：工厂重置后 root 恢复与 F2FS 内联目录死锁
+
+- **工厂重置后 A8 显示「不支持」先查 `.dynamic_managers`**：A8 管理器使用非内置证书，不靠内核签名回退，而是靠 `/data/adb/ksu/.dynamic_managers` 动态白名单生效；`/data` 被清空后必须重新写入该文件（`ksud manager add com.sukisu.ultra.a8 781 fe8121f7...`，其中 `781` 是证书字节数，不是 UID），否则报未检测到驱动。
+- **`.allowlist` 首次写回 0 字节 / `save_allow_list create file failed: -126`**：确认 `/data/adb/ksu/.allowlist` 已存在且属主为 `root:root`（`u:object_r:adb_data_file:s0`，0644），在管理器里把 Shell 的超级用户开关再切换一次，内核即写回 792 B；重启后核对 `allowlist version: 4` 与 `load_allow_uid ... allow: 1`。
+- **F2FS 内联目录 + readdir 回调嵌套路径查找 = 自死锁**：工厂重置后 `/data/app` 仅剩一个应用，目录变成 F2FS inline dir；`f2fs_read_inline_dir()` 在 `filldir` 回调期间持有目录 page 锁，此时在回调 `fb_actor()` 内调用 `is_manager_apk()` 会再走 `f2fs_get_acl→f2fs_getxattr→get_node_page→__lock_page` 锁同一页，导致 `system_server` 永久 D 状态、开机卡死、`sys.boot_completed` 为空。根因栈特征：`is_manager_apk → fb_actor → f2fs_fill_dentries → f2fs_read_inline_dir → iterate_dir → fb_crown_by_signature → track_throne → task_work_run`。
+  - 修复原则：readdir 回调里只做记录（遇到 `base.apk` 就 `strscpy` 路径并 `FILLDIR_ACTOR_STOP` 尽快返回），等 `iterate_dir()`/`filp_close()` 退出释放锁之后，再对记录的候选路径调用 `is_manager_apk()`。
+  - 应急定位技巧：`vmlinux-to-elf` 可从裸 Image 恢复符号；在 `ksu_sig_fallback_init()` 入口把 `stp x29,x30,[sp,#-16]!`（`fd 7b bf a9`）改成 `ret`（`c0 03 5f d6`）即可让该初始化直接返回、不注册签名回退扫描（4 字节修补，重打包后与基线只差此 4 字节）。
+- **应急修补版的取舍**：禁用签名回退扫描不影响 A8（它走 `.dynamic_managers` 动态白名单），但会失去「任意包名的官方签名管理器」回退能力；正式源码修复内核重编后应恢复。
+- **本轮当前运行镜像**：`/Users/x/rne-rebuild-flash/kernel_sukisu_4.4.23-qtaguid-nofallback.img`，SHA-256 `a596708fc00acce67fa3849fe1377f9d75460ef40e4bea8421bfd284f5e9b2c6`；裸修补 Image SHA-256 `36fdc95a...c028d22`。原 qtaguid 基线 `5abcdad0...` 在小 `/data/app` inline 目录机器上重启必触发本死锁，不要当最终回退版。
+- **门禁提醒**：`preflight_rne.sh` 当前硬编码要求备份哈希等于 `5abcdad0...`，对当前 `a596708f...` 会按设计报 FAIL；`postflash_check_rne.sh` 默认 banner 只适配 kpm-susfs 构建，当前基线需显式覆盖 `EXPECT_BANNER` 或置空。
+- **`CONFIG_KSU_SUSFS=n` 重编基线时**：`pkg_observer.c:24` 调用 `susfs_parse_priority_app_strings()` 早于文件末尾的空桩定义，会报隐式声明错误，需将空桩原型前移。
