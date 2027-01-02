@@ -1,7 +1,7 @@
-4573bd8502b730474492e7e1d231176db9cc411f2580e36456895064d61838a0  ./README.md
+1812b1bf54f97a8dc758a34833326cace13cc2387de6c50279ab2e5813f33293  ./README.md
 1a4f01fbeb91b13cc262c8537de01b1a7d6b61818587d7293f898e644f23e762  ./bin/bc
 6731b06ab91708ad32e8e5235584e09e0bb9488870711c994a9a4eb4127022b9  ./config/device_kernel.config
-914bf1bf9ebc76ea26bac6c511a09776b49442ccccb167643b03532088946e63  ./config/final.config
+6ce3dab8dd31c8b8d2d06e278e812d500d4b86e23802bce354fe458578ccf41d  ./config/final.config
 3b6d9b6e52d456849c3dd210560971f33b9e6b78cd24905063934289b1c73701  ./kpm/dev-hello/Makefile
 9bf48ee5e0e9989b4fe098c539b457fcf3162a23552ca18e48f84d3dcc46bf28  ./kpm/dev-hello/hello.c
 040e1e229dfb440c6cb041d0bb7bfb7cad20d494f3472bfa68b6facf4be1298b  ./kpm/dev-hello/hello.kpm
@@ -9,7 +9,7 @@
 5bcf164366fab22e90fb8d77d9fa5830d1988af1d4ea4e2ce8baac119984cb3d  ./patches/hi6250-4.4.23-sukisu-kpm-susfs.patch
 35c0043ab6e4cdb0709ce8d8905d24decdb1b71ecd7f9065a00eae7238336d07  ./patches/kp-sukisu-4.4-compat.patch
 58546c96d97dacec91070b84bf3e31922d9d03f1b412bc87675dbe2c29a080b5  ./rollback/README.md
-4bd231d7c845d7067e62a203a3b4fa5fb2f3d0cb264fc35145fe3c7a6802e11f  ./scripts/build_kernel.sh
+6a8b11d20c571c8e1ffca548f672f847f4596c63dd716e233516e1103a2a3aeb  ./scripts/build_kernel.sh
 d47e4bebf4e7859db02841af8f92a1b46ff2ec09c9c79140526fd8d5bca5c510  ./scripts/fastboot_recover_rne.py
 9cfbf7c1fbc173a91f47db52849c82e058ff5ce20a0f788aeb1b32d83af6aad7  ./scripts/flash_kernel_rne.sh
 d1dfbafded5a91a789d1dd34083c0e96111c797aa4aa73b98292007345c37ba2  ./scripts/hardware_check_rne.sh
@@ -19,7 +19,7 @@ b79020afead7fdeb7e0ff333123f7c7c0f9651d9a6f00518cc998dc9df64f8c5  ./scripts/pref
 b727975f9dea256817af39272aade76f838f8d4c118517956290019c6525d4fe  ./scripts/verify.sh
 ce5ff3650a2cc3dded165c0a3845839f1d89b4d9d45c1c389e5f5f185200ae21  ./tests/mock_adb.sh
 72920400827fbf31cf8a5ef7019124b21118ed6baab0652bc1fd4e7edad1c6ea  ./tests/test_fastboot_recover.py
-9c87f0c8561b6f714bfd5f07ce72f5a19e0773972d9a426cb3efee59d4923c0d  ./tests/test_rne_scripts.sh
+4e892faabd74a0b2358fac9b6c3407b27b98718d2f629d95ce22eab8364e8676  ./tests/test_rne_scripts.sh
 2572d301c6e6de4e2d574699c310b2ccabf8eb7d3b44d72a353b27d9fa52f65b  ./tools/signkernel/extract-cert
 b62b5299209fb98ba9fed2c9bb6a4efa39eb4e67ae6db831f3f9afe770bbabdd  ./tools/signkernel/sign-kernel.sh
 12d2ff6b0c43853a3d2e82dffd8544c0747005f602e51762b35943f500fc6841  ./tools/signkernel/signing_key.pem

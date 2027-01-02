@@ -149,3 +149,10 @@ su -c '/data/adb/ksud manager list'
 - **蓝牙/GPS 等读取开关状态**：`settings get global bluetooth_on` 只读可查开关，当前为 0、`dumpsys bluetooth_manager` 显示 `state: OFF`；不应在只读巡检脚本里自动 `svc bluetooth enable` 或启动 UI。
 - **注意 `dumpsys` 管道退出码**：`adb shell 'dumpsys ... | grep ...'` 末尾 grep 无匹配会返回非零，可在脚本中统一用 `|| true` 避免干扰；与 Bash 3.2 的 `${VAR}` 规则一起注意，避免中文标点紧贴变量名导致 `unbound variable`。
 - **当前脚本**：`tools/rne-4.4-kpm-susfs/scripts/hardware_check_rne.sh`，真机运行 `HARDWARE_CHECK_OK`（`FAIL=0 WARN=4`），报告 `/Users/x/rne-rebuild-flash/hardware_20270102-225511.txt`；版本 `0.0.15`。
+
+## 2027-01-02 23:05 更新：kpm-susfs 模块签名配置漂移经验
+
+- **先读手机当前 `/proc/config.gz` 做真实基线**：`CONFIG_IKCONFIG_PROC=y` 时可直接 `adb shell su -c 'cat /proc/config.gz' | gzip -dc` 拉出正在运行的可启动配置，比从旧文件推断可靠。本轮用它对比发现 kpm-susfs 的 `final.config` 仍带着 `CONFIG_MODULE_SIG=y/FORCE/ALL`、`CONFIG_MODULE_SIG_KEY="huawei_signing_key.pem"` 与 `CONFIG_SYSTEM_DATA_VERIFICATION=y`，而可启动的正式修复版这些项全部关闭（`CONFIG_SYSTEM_TRUSTED_KEYRING=y`、`CONFIG_SYSTEM_TRUSTED_KEYS=""` 保留）。
+- **华为旧 `certs/Makefile` 的 `huawei_signing_key.pem` 分支直接 `cp` PEM 文件**：`tools/signkernel/signing_key.x509` 是 `CN=rne-local-build` 的 PEM 占位证书，不是 DER；配合 `CONFIG_MODULE_SIG_FORCE=y` 会让 stock vendor 模块被拒。自定义内核构建应关闭 `CONFIG_MODULE_SIG`（本项目 qtaguid 基线即如此），并在 `build_kernel.sh` 配置自检中硬性检查 `# CONFIG_MODULE_SIG is not set`。
+- **不要把配置缺陷当唯一根因**：当前可启动内核里 `pn547.ko` 也因 `module_layout` CRC 不匹配加载失败却仍能开机，因此上述配置修复是必要卫生措施，但不能宣称已解决 kpm-susfs 「无 USB/ADB、落 eRecovery」的根因；在重编并验证前旧 `aefdb584...` 镜像继续禁刷。
+- **静态反汇编小结论**：`Image` vs `Image-kp` 只有 Image 头首条 branch 与 image_size 字节变化，kpimg 追加在末尾；`paging_init` 在 4.4 编译后帧为 `stp x29,x30,[sp,#-144]!`（0x90），而 kpimg 的 `start()` 硬编码 0x280 恢复的是 kpimg 自身 `_paging_init` 的栈帧（不同函数），不要仅凭数字不同误判。后续若候选仍失败，用只开 KPM/只注入最小 kpimg 的二分构建或早期串口/pstore 日志定位。

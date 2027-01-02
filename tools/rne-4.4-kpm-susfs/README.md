@@ -92,7 +92,12 @@ cd /Users/x/code/SukiSU-Ultra
 
 - 当前手机已知可启动基线为 `rollback/kernel_sukisu_4.4.23-qtaguid-fixedsrc.img`（已真机两次重启验证）；`rollback/kernel_sukisu_4.4.23-kpm-susfs.img` **已证实真机启动失败，未定位根因前勿刷**。
 - 所有写入手机的操作必须由用户明确授权；`scripts/flash_kernel_rne.sh` 只负责在已开机系统上通过 root 通道写入 kernel 分区，写完不自动重启。
-- 若新内核无法启动且 adb 不可用，由于该机 `fastboot flash` 被禁止且原厂 recovery adbd 禁用，脚本无法远程回滚；需按既有恢复工具包/线下救砖流程恢复原厂 `kernel_stock.img`。
+- 若新内核无法启动且 adb 不可用：标准 `fastboot flash` 会被受限 LK 卡住，但按上文用 `scripts/fastboot_recover_rne.py` 走裸 fastboot 协议可恢复 `kernel`（已真机验证 `probe` 与 `recover --target fixedsrc --reboot`）；若连 fastboot 也进不去，再走既有恢复工具包/线下救砖流程恢复原厂 `kernel_stock.img`。
+
+## 2027-01-02 23:05 kpm-susfs 配置审计修正
+
+- 对照手机当前运行的正式修复版 `/proc/config.gz`，发现旧 `config/final.config` 开启了 `CONFIG_MODULE_SIG=y/FORCE/ALL`、`CONFIG_MODULE_SIG_KEY="huawei_signing_key.pem"` 与 `CONFIG_SYSTEM_DATA_VERIFICATION=y`，且 `tools/signkernel/signing_key.x509` 是 `CN=rne-local-build` 的 PEM 占位证书；这会导致 stock vendor 模块被拒。现已将 `final.config` 对齐为 `# CONFIG_MODULE_SIG is not set`、`# CONFIG_SYSTEM_DATA_VERIFICATION is not set`，并在 `scripts/build_kernel.sh` 配置自检加入硬门禁，回归测试增至 22 项（`PASS=22 FAIL=0`）。
+- 该差异是已证实的构建配置漂移，但尚不能证明是 kpm-susfs 启动失败的唯一根因；未重新编译/刷入旧 `kernel_sukisu_4.4.23-kpm-susfs.img`（`aefdb584...`），它继续禁刷。重编时必须用修正后的 `config/final.config` 从干净输出目录构建并核对配置自检。
 
 
 > 仓库内 `SHA256SUMS` 仅覆盖随仓库提交的文件；`rollback/` 下的 `*.img`、`Image-kp`、`*.apk` 因体积不入 git，其 SHA-256 见 `rollback/README.md` 与本文件“最终镜像关键校验值”表（云主机原始包内 `SHA256SUMS` 覆盖全部 25 个文件）。

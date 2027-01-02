@@ -94,6 +94,13 @@ for cfg in CONFIG_KSU=y CONFIG_KPM=y CONFIG_KSU_SUSFS=y CONFIG_KSU_SUSFS_SUS_PAT
            CONFIG_NETFILTER_XT_MATCH_QTAGUID=y CONFIG_HUAWEI_BASTET=y; do
     grep -qx "$cfg" "$OUT/.config" || { echo "MISSING CONFIG: $cfg"; exit 1; }
 done
+# 可启动基线（qtaguid 正式修复版）关闭模块签名与系统数据验证；避免装回占位证书后
+# CONFIG_MODULE_SIG_FORCE=y 拒绝 stock vendor 模块。这里用硬门禁防止配置漂移。
+grep -qx '# CONFIG_MODULE_SIG is not set' "$OUT/.config" || { echo "CONFIG GUARD FAILED: CONFIG_MODULE_SIG must be disabled"; exit 1; }
+grep -qx '# CONFIG_SYSTEM_DATA_VERIFICATION is not set' "$OUT/.config" || { echo "CONFIG GUARD FAILED: CONFIG_SYSTEM_DATA_VERIFICATION must be disabled"; exit 1; }
+if grep -Eq '^CONFIG_MODULE_SIG(_KEY|_FORCE|_ALL)?=' "$OUT/.config"; then
+    echo "CONFIG GUARD FAILED: unexpected CONFIG_MODULE_SIG* enabled"; exit 1
+fi
 grep -q 'do_ni_syscall' "$OUT/System.map"
 grep -q 'sukisu_kpm_bridge' "$OUT/System.map"
 grep -q 'susfs_show_version' "$OUT/System.map"

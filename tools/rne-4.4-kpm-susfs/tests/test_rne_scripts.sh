@@ -295,5 +295,15 @@ else
     fail "verify.sh 静态校验失败 rc=$RC"; cat "$T/out.txt"
 fi
 
+# ---------------------------------------------------------------- 16. kpm-susfs 配置关闭模块签名与系统数据验证
+CFG="$ROOT/config/final.config"
+if grep -qx '# CONFIG_MODULE_SIG is not set' "$CFG" && \
+   grep -qx '# CONFIG_SYSTEM_DATA_VERIFICATION is not set' "$CFG" && \
+   ! grep -Eq '^CONFIG_MODULE_SIG(_KEY|_FORCE|_ALL)?=' "$CFG"; then
+    pass "kpm-susfs 配置与可启动基线一致（MODULE_SIG/SYSTEM_DATA_VERIFICATION 关闭）"
+else
+    fail "kpm-susfs 配置仍启用模块签名或系统数据验证"
+fi
+
 printf '\n===== summary: PASS=%d FAIL=%d =====\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
