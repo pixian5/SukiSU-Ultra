@@ -95,3 +95,12 @@ su -c '/data/adb/ksud manager list'
 - A8 管理器签名 keystore `~/rne-rebuild-flash/manager-build/sukisu-a8.jks` 存在但口令未知：不影响已签名 APK 安装与刷机，但未来重签更新 APK 需找回口令或重建 keystore 并重新登记动态管理器白名单。
 - Instabox Android-x86 8.1 虚拟机的 A8 管理器首页只有 `Unsupported` 状态卡和 Support Us 区域，当前没有可进入的驱动/KPM/SUSFS 页面；点击状态卡/左上角都不闪退、无 FATAL/ANR，但驱动相关功能不能靠该 VM 验证，只能验证 UI/API 27 兼容性。
 - 刷机前本地准备清单：`~/rne-rebuild-flash/刷机执行单.md`（含预检、刷写、首次重启、`postflash_check_rne.sh --with-hello`、管理器重装、三类回滚和打勾清单）、`SHA256SUMS-rne-flash.txt`、`apk-info.txt`、`hello.kpm` 副本；恢复工具包 `verify_kit.sh` 全过（83 个清单文件、24 个原厂分区镜像）。
+
+## 2027-01-02 19:44 更新：刷机脚本门禁加固与 Codex 审查经验
+
+- **分区路径和扇区数都要硬校验**：`readlink -f /dev/block/platform/hi_mci.0/by-name/kernel` 必须严格等于 `/dev/block/mmcblk0p30`，且该节点为 49152 扇区（24 MiB）；路径打印出来不等于校验，必须在任何备份/写入前用 `[ "$PART_REAL" = "$EXPECTED_PART" ]` 阻断。
+- **预检的 `PREFLIGHT_OK` 必须与真实前置条件一致**：若执行流程要求手机当前处于已知可启动的 qtaguid 基线，则 `net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在、流式备份 SHA-256 等于 `5abcdad0...d3bce` 都应是 FAIL 门禁，不能只记 WARN；否则会把“非基线”误报成可刷。
+- **回滚文档不要保留带注释式校验的手动 dd 块**：只写在注释里的“必须等于 `$EXPECT`”拦不住复制粘贴；应删除手动写入/重启路径，只保留带大小/哈希/分区路径硬校验的安全脚本，并保证卡开机说明不再暗示可手动 `rsh dd`。
+- **`--with-hello` 验收必须验证卸载**：只检查 load 和 list 不够，还要检查 load/unload 返回码，并在卸载后重新 `kpm list` 确认 `kpm-hello-demo` 消失；否则模块残留也可能报 `POSTFLASH_OK`。
+- **mock 回归要跑在 Linux 云主机时，脚本不能硬依赖 BSD `stat -f%z`**：统一用 `wc -c < file` 或跨平台封装；本轮 20 项 mock 用例全部通过（`PASS=20 FAIL=0`），覆盖错误/空分区路径、qtaguid 属性/ctrl/非基线哈希、hello load/unload 失败与卸载残留。
+- **Codex 深度审查可发现脚本级门禁缺口**：让 Codex CLI 只读审查后按报告限定文件修改，主代理复核差异并补齐遗漏（例如上述 Linux 兼容与回滚章节残留），最后用 mock 测试和 `bash -n` 收口；不要把“脚本打印了检查结果”当成已经完成断言。

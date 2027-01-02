@@ -7,6 +7,7 @@ set -uo pipefail
 
 ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
 PART="/dev/block/platform/hi_mci.0/by-name/kernel"
+EXPECTED_PART="/dev/block/mmcblk0p30"
 OUT_DIR="${OUT_DIR:-$HOME/rne-rebuild-flash}"
 REPRO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -127,14 +128,14 @@ echo "uname=$UNAME"
 echo "$UNAME" | grep -q '4.4.23' && ok "当前为 4.4.23 内核" || bad "当前内核不是 4.4.23: $UNAME"
 QTAG="$(adb_out shell getprop net.qtaguid_enabled || true)"
 echo "net.qtaguid_enabled=$QTAG"
-[ "$QTAG" = "1" ] && ok "qtaguid 已启用" || warn "qtaguid 未启用: $QTAG"
+[ "$QTAG" = "1" ] && ok "qtaguid 已启用" || bad "qtaguid 未启用: $QTAG"
 QCTRL="$(rsh "test -e /proc/net/xt_qtaguid/ctrl && echo yes" || true)"
-[ "$QCTRL" = "yes" ] && ok "/proc/net/xt_qtaguid/ctrl 存在" || warn "/proc/net/xt_qtaguid/ctrl 不存在"
+[ "$QCTRL" = "yes" ] && ok "/proc/net/xt_qtaguid/ctrl 存在" || bad "/proc/net/xt_qtaguid/ctrl 不存在"
 
 say "4. kernel 分区与动态管理器检查"
 PART_REAL="$(rsh "readlink -f $PART" || true)"
 echo "kernel_part=$PART_REAL"
-[ -n "$PART_REAL" ] && ok "kernel 分区路径可解析" || bad "无法解析 kernel 分区路径"
+[ "$PART_REAL" = "$EXPECTED_PART" ] && ok "kernel 分区路径严格匹配 $EXPECTED_PART" || bad "kernel 分区路径异常: '$PART_REAL'（期望 $EXPECTED_PART）"
 SECT="$(rsh "cat /sys/block/mmcblk0/mmcblk0p30/size" || true)"
 echo "sectors=$SECT"
 [ "$SECT" = "$SECTORS" ] && ok "kernel 分区 49152 扇区（24 MiB）" || bad "kernel 分区扇区数异常: $SECT"
@@ -155,13 +156,14 @@ else
 fi
 
 say "5. 流式备份当前 kernel 分区（不写入手机）"
-mkdir -p "$OUT_DIR"
-TS="$(date +%Y%m%d-%H%M%S)"
-BACKUP="$OUT_DIR/kernel_preflight_${TS}.img"
-"$ADB" exec-out "su -c 'dd if=$PART bs=65536 2>/dev/null'" > "$BACKUP" || true
-if [ ! -s "$BACKUP" ]; then
-    bad "kernel 备份为空: $BACKUP"
-else
+if [ "$PART_REAL" = "$EXPECTED_PART" ] && [ "$SECT" = "$SECTORS" ]; then
+    mkdir -p "$OUT_DIR"
+    TS="$(date +%Y%m%d-%H%M%S)"
+    BACKUP="$OUT_DIR/kernel_preflight_${TS}.img"
+    "$ADB" exec-out "su -c 'dd if=$PART bs=65536 2>/dev/null'" > "$BACKUP" || true
+    if [ ! -s "$BACKUP" ]; then
+        bad "kernel 备份为空: $BACKUP"
+    else
     BSIZE="$(fsize "$BACKUP")"
     BSHA="$(sha256_file "$BACKUP")"
     echo "backup=$BACKUP"
@@ -175,13 +177,12 @@ else
     fi
     if [ "$BSHA" = "$QTAGUID_SHA" ]; then
         ok "当前 kernel 为已知可启动 qtaguid 基线"
-    elif [ "$BSHA" = "$NEW_SHA" ]; then
-        warn "当前 kernel 已是本轮新镜像"
-    elif [ "$BSHA" = "$STOCK_SHA" ]; then
-        warn "当前 kernel 为原厂镜像"
     else
-        warn "当前 kernel 为未登记哈希: $BSHA"
+        bad "当前 kernel 不是已知可启动 qtaguid 基线: $BSHA"
     fi
+    fi
+else
+    warn "分区路径或扇区数未通过硬校验，跳过 kernel 备份"
 fi
 
 say "预检汇总"

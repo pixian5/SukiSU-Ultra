@@ -10,6 +10,7 @@ set -euo pipefail
 
 ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
 PART="/dev/block/platform/hi_mci.0/by-name/kernel"
+EXPECTED_PART="/dev/block/mmcblk0p30"
 OUT_DIR="${OUT_DIR:-$HOME/rne-rebuild-flash}"
 IMAGE="${1:?用法: $0 <本地镜像> [期望SHA256]}"
 EXPECT="${2:-$(shasum -a 256 "$IMAGE" | awk '{print $1}')}"
@@ -22,11 +23,12 @@ SIZE="25165824"
 say() { printf '\n=== %s ===\n' "$*"; }
 die() { echo "ABORT: $*" >&2; exit 1; }
 rsh() { "$ADB" shell "su -c '$1'"; }
+fsize() { wc -c < "$1" | tr -d ' '; }
 
 [ -f "$IMAGE" ] || die "找不到 $IMAGE"
 GOT_SHA="$(shasum -a 256 "$IMAGE" | awk '{print $1}')"
 [ "$GOT_SHA" = "$EXPECT" ] || die "本地镜像哈希不符: $GOT_SHA != $EXPECT"
-[ "$(stat -f%z "$IMAGE")" = "$SIZE" ] || die "本地镜像大小不是 $SIZE 字节"
+[ "$(fsize "$IMAGE")" = "$SIZE" ] || die "本地镜像大小不是 $SIZE 字节"
 if [ "$EXPECT" != "$NEW_SHA" ] && [ "$EXPECT" != "$QTAGUID_SHA" ] && [ "$EXPECT" != "$STOCK_SHA" ] && [ "${FORCE_UNKNOWN:-0}" != "1" ]; then
     die "未列入已知镜像哈希表；如确认要写入未知镜像，请设置 FORCE_UNKNOWN=1 并显式传入期望 SHA256"
 fi
@@ -43,7 +45,9 @@ echo "model=$MODEL boot_completed=$BOOT flash_locked=$LOCK"
 
 say "1. root 通道与 kernel 分区检查"
 rsh "id"
-rsh "readlink -f $PART"
+PART_REAL="$(rsh "readlink -f $PART" | tr -d '\r')"
+echo "resolved_kernel_part=$PART_REAL"
+[ "$PART_REAL" = "$EXPECTED_PART" ] || die "kernel 分区路径异常: '$PART_REAL'（期望 $EXPECTED_PART）"
 rsh "ls -l $PART"
 SECTORS="$(rsh "cat /sys/block/mmcblk0/mmcblk0p30/size" | tr -d '\r')"
 echo "mmcblk0p30 sectors=$SECTORS"
@@ -64,7 +68,7 @@ BACKUP="$OUT_DIR/kernel_before_${TS}.img"
 mkdir -p "$OUT_DIR"
 rsh "dd if=$PART of=/data/local/tmp/kernel_before_flash.img bs=65536 && chmod 644 /data/local/tmp/kernel_before_flash.img"
 "$ADB" pull /data/local/tmp/kernel_before_flash.img "$BACKUP"
-[ "$(stat -f%z "$BACKUP")" = "$SIZE" ] || die "备份文件大小异常: $BACKUP"
+[ "$(fsize "$BACKUP")" = "$SIZE" ] || die "备份文件大小异常: $BACKUP"
 echo "backup=$BACKUP"
 shasum -a 256 "$BACKUP"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 麦芒 6（RNE-AL00）刷入新内核后的只读验收与诊断脚本
-# 默认只读取诊断信息并生成本地报告；加 --with-hello 才会把测试 KPM 推到 /data/local/tmp 并加载。
+# 默认只读取诊断信息并生成本地报告；加 --with-hello 才会把测试 KPM 推到 /data/local/tmp、加载并卸载。
 # 用法: postflash_check_rne.sh [--with-hello]
 # 环境变量: ADB=/path/to/adb  OUT_DIR=~/rne-rebuild-flash
 #           EXPECT_BANNER='Sat Jan 2 13:47:57 +08 2027'（置空可跳过 banner 匹配）
@@ -33,7 +33,13 @@ sha256_file() {
 }
 adb_out() { "$ADB" "$@" 2>/dev/null | tr -d '\r'; }
 adb_shell() { "$ADB" shell "$1" 2>/dev/null | tr -d '\r'; }
-rsh() { "$ADB" shell "su -c '$1'" 2>/dev/null | tr -d '\r'; }
+rsh() {
+    local output status
+    output="$("$ADB" shell "su -c '$1'" 2>/dev/null)"
+    status=$?
+    printf '%s' "$output" | tr -d '\r'
+    return "$status"
+}
 
 if [ ! -x "$ADB" ] && ! command -v "$ADB" >/dev/null 2>&1; then
     die "找不到 adb: $ADB"
@@ -117,13 +123,17 @@ if [ "$WITH_HELLO" = "1" ]; then
         if [ "$H_SHA" != "$HELLO_SHA" ]; then
             bad "本地 hello.kpm 哈希不符: $H_SHA"
         else
-            "$ADB" push "$HELLO_KPM" /data/local/tmp/hello.kpm >/dev/null 2>&1 || true
+            if ! "$ADB" push "$HELLO_KPM" /data/local/tmp/hello.kpm >/dev/null 2>&1; then
+                bad "hello.kpm 推送失败"
+            fi
             PHONE_SHA="$(rsh "sha256sum /data/local/tmp/hello.kpm" | awk '{print $1}' || true)"
             echo "hello_phone_sha256=$PHONE_SHA"
             if [ "$PHONE_SHA" = "$HELLO_SHA" ]; then
                 ok "hello.kpm 推送并校验成功"
-                LOAD_OUT="$(rsh "/data/adb/ksud kpm load /data/local/tmp/hello.kpm" || true)"
+                LOAD_OUT="$(rsh "/data/adb/ksud kpm load /data/local/tmp/hello.kpm")"
+                LOAD_RC=$?
                 echo "kpm_load=$LOAD_OUT"
+                [ "$LOAD_RC" -eq 0 ] && ok "KPM load 命令成功" || bad "KPM load 命令失败（rc=$LOAD_RC）"
                 LIST2="$(rsh "/data/adb/ksud kpm list" || true)"
                 echo "$LIST2"
                 if echo "$LIST2" | grep -q 'kpm-hello-demo'; then
@@ -134,8 +144,18 @@ if [ "$WITH_HELLO" = "1" ]; then
                 DHELLO="$(rsh "dmesg | grep -i \"kpm hello init\" | tail -10" || true)"
                 echo "$DHELLO"
                 echo "$DHELLO" | grep -q 'kpm hello init' && ok "dmesg 出现 kpm hello init" || bad "dmesg 未见 kpm hello init"
-                UNLOAD_OUT="$(rsh "/data/adb/ksud kpm unload kpm-hello-demo" || true)"
+                UNLOAD_OUT="$(rsh "/data/adb/ksud kpm unload kpm-hello-demo")"
+                UNLOAD_RC=$?
                 echo "kpm_unload=$UNLOAD_OUT"
+                [ "$UNLOAD_RC" -eq 0 ] && ok "KPM unload 命令成功" || bad "KPM unload 命令失败（rc=$UNLOAD_RC）"
+                LIST_AFTER_UNLOAD="$(rsh "/data/adb/ksud kpm list" || true)"
+                echo "kpm_list_after_unload:"
+                echo "$LIST_AFTER_UNLOAD"
+                if echo "$LIST_AFTER_UNLOAD" | grep -q 'kpm-hello-demo'; then
+                    bad "KPM 卸载后仍残留 kpm-hello-demo"
+                else
+                    ok "KPM 卸载后列表已无 kpm-hello-demo"
+                fi
             else
                 bad "hello.kpm 手机端哈希不符"
             fi

@@ -76,10 +76,10 @@ case "$cmd" in
                     fi
                     ;;
                 "test -e /proc/net/xt_qtaguid/ctrl && echo yes")
-                    echo yes
+                    [ "${MOCK_QCTRL:-yes}" = "yes" ] && echo yes
                     ;;
                 "readlink -f /dev/block/platform/hi_mci.0/by-name/kernel")
-                    echo "/dev/block/mmcblk0p30"
+                    [ "${MOCK_PART_REAL-/dev/block/mmcblk0p30}" = "__EMPTY__" ] || printf '%s\n' "${MOCK_PART_REAL-/dev/block/mmcblk0p30}"
                     ;;
                 "ls -l /dev/block/platform/hi_mci.0/by-name/kernel")
                     echo "lrwxrwxrwx 1 root root 16 1970-01-01 00:00 /dev/block/platform/hi_mci.0/by-name/kernel -> /dev/block/mmcblk0p30"
@@ -118,6 +118,10 @@ case "$cmd" in
                     fi
                     ;;
                 "/data/adb/ksud kpm load /data/local/tmp/hello.kpm")
+                    if [ "${MOCK_HELLO_LOAD_FAIL:-0}" = "1" ]; then
+                        echo "load failed"
+                        exit 1
+                    fi
                     if [ ! -f "$PHONE/data/local/tmp/hello.kpm" ]; then
                         echo "ENOENT: /data/local/tmp/hello.kpm"
                         exit 1
@@ -126,7 +130,11 @@ case "$cmd" in
                     echo "loaded kpm-hello-demo"
                     ;;
                 "/data/adb/ksud kpm unload kpm-hello-demo")
-                    rm -f "$STATE/hello_loaded"
+                    if [ "${MOCK_HELLO_UNLOAD_FAIL:-0}" = "1" ]; then
+                        echo "unload failed"
+                        exit 1
+                    fi
+                    [ "${MOCK_HELLO_UNLOAD_RESIDUAL:-0}" = "1" ] || rm -f "$STATE/hello_loaded"
                     echo "unloaded kpm-hello-demo"
                     ;;
                 "/data/adb/ksud susfs status")

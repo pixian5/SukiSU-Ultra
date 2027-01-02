@@ -14,9 +14,9 @@
 | `scripts/verify.sh` | 最终镜像静态自检：大小、gzip 解压、kptools `patched=true`、4.4 legacy 字符串 |
 | `scripts/pack_kernel_rne.py` | 复用原厂 `ANDROID!` 头/AVB0 块的 kernel 分区镜像打包脚本 |
 | `scripts/flash_kernel_rne.sh` | 麦芒 6 kernel 分区安全写入脚本：预检、确认 `adb_root` 未启用、备份当前 kernel、push 后手机端哈希校验、dd 写入、回读校验；不自动重启 |
-| `scripts/preflight_rne.sh` | 刷前只读预检（本地材料哈希/大小 + 真机机型/root/qtaguid/`adb_root`/分区/动态管理器检查）并用 `adb exec-out` 流式备份当前 kernel 到 `$OUT_DIR/kernel_preflight_<TS>.img`；输出 `PREFLIGHT_OK/FAIL` |
-| `scripts/postflash_check_rne.sh` | 刷后只读验收（banner、root 上下文、qtaguid、KPM/SUSFS 状态、ANR 计数）；`--with-hello` 会推送/加载/卸载 `hello.kpm`，报告落盘到 `$OUT_DIR/postflash_<TS>.txt` |
-| `tests/test_rne_scripts.sh` + `tests/mock_adb.sh` | 不接触真机的 mock adb 回归测试（11 项：预检/刷写/回读不一致/刷后验收/`adb_root` 拦截/`verify.sh` macOS 兼容等） |
+| `scripts/preflight_rne.sh` | 刷前只读预检（本地材料哈希/大小 + 真机机型/root/qtaguid/`adb_root`/分区/动态管理器检查）并用 `adb exec-out` 流式备份当前 kernel 到 `$OUT_DIR/kernel_preflight_<TS>.img`；只有分区解析严格等于 `/dev/block/mmcblk0p30` 且扇区数为 49152 才备份；qtaguid 属性为 1、ctrl 节点存在且备份 SHA-256 等于已知可启动基线 `5abcdad0...d3bce` 才可能输出 `PREFLIGHT_OK` |
+| `scripts/postflash_check_rne.sh` | 默认只读验收（banner、root 上下文、qtaguid、KPM/SUSFS 状态、ANR 计数），只查询设备并在本地生成报告；`--with-hello` 为写手机模式，会推送、加载、卸载 `hello.kpm` 并验证卸载结果；报告落盘到 `$OUT_DIR/postflash_<TS>.txt` |
+| `tests/test_rne_scripts.sh` + `tests/mock_adb.sh` | 不接触真机的 mock adb 回归测试（20 项：预检/刷写/回读不一致/刷后验收/`adb_root` 拦截/分区路径与 qtaguid 硬门禁/hello 加载卸载失败/`verify.sh` macOS 兼容等） |
 | `tools/` | `bc` 占位（HZ=100 预生成 timeconst）、signkernel 占位证书与脚本 |
 | `kpm/dev-hello/` | 最小 KPM 测试模块源码与已编译 `hello.kpm`（16 KB，SHA-256 `040e1e22...`） |
 | `rollback/` | 已知可启动 qtaguid 镜像、原厂 stock、本轮新镜像、Image-kp、SukiSU 管理器 APK，以及刷入/验收/回滚说明 `rollback/README.md`（大文件不提交 git 仓库，仅在本地产物包内） |
@@ -72,6 +72,8 @@ bash scripts/verify.sh "$WORK/out/kernel_sukisu_4.4.23-kpm-susfs.img"
 
 
 ## 刷入、验收与回滚
+
+`preflight_rne.sh` 将 kernel 解析路径必须严格等于 `/dev/block/mmcblk0p30`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在，以及备份哈希等于 `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce` 作为硬门禁；任何一项不满足均输出 `PREFLIGHT_FAIL` 并退出，不应继续刷写。`postflash_check_rne.sh` 不带参数是默认只读模式；`--with-hello` 会对手机执行 push/load/unload，不属于只读操作。
 
 完整步骤、校验值、刷后诊断命令与三个回滚场景见 [rollback/README.md](rollback/README.md)。核心边界：
 

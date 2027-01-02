@@ -57,44 +57,13 @@ cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs/scripts
 
 脚本流程：设备/机型/启动状态检查 → root 通道检查 → 确认 `adb_root` 持久配置未启用 → 备份当前 `kernel` 到 `~/rne-rebuild-flash/kernel_before_<时间>.img` → push 新镜像并在手机端 `sha256sum` 校验 → `dd bs=65536` 写入 + `sync` → 回读分区并校验 SHA-256。**脚本最后不会自动重启**；确认回读哈希等于期望值后再手动 `adb reboot`。
 
-### 方式 B：手动命令（与上轮验收流程一致）
-
-```bash
-ADB="$HOME/Library/Android/sdk/platform-tools/adb"
-PART="/dev/block/platform/hi_mci.0/by-name/kernel"
-IMG="$HOME/rne-rebuild-flash/kernel_sukisu_4.4.23-kpm-susfs.img"
-EXPECT="aefdb584d08c2c88412c0a5390b9f265ff60eb977b187eb77b3f5470f44b59f2"
-rsh() { "$ADB" shell "su -c '$1'"; }
-
-shasum -a 256 "$IMG"                       # 必须等于 $EXPECT
-"$ADB" shell id                            # 普通 adb shell 可用
-rsh id                                     # 输出 uid=0(root)
-rsh "readlink -f $PART"                    # /dev/block/mmcblk0p30
-rsh "cat /sys/block/mmcblk0p30/size"       # 49152
-
-# 1) 再备份一次当前内核
-rsh "dd if=$PART of=/data/local/tmp/kernel_before_kpm.img bs=65536 && chmod 644 /data/local/tmp/kernel_before_kpm.img"
-"$ADB" pull /data/local/tmp/kernel_before_kpm.img "$HOME/rne-rebuild-flash/kernel_before_kpm.img"
-shasum -a 256 "$HOME/rne-rebuild-flash/kernel_before_kpm.img"
-
-# 2) 推送并验证手机端哈希
-"$ADB" push "$IMG" /data/local/tmp/kernel_sukisu_4.4.23-kpm-susfs.img
-rsh "sha256sum /data/local/tmp/kernel_sukisu_4.4.23-kpm-susfs.img"   # 必须等于 $EXPECT
-
-# 3) 写入并回读
-rsh "dd if=/data/local/tmp/kernel_sukisu_4.4.23-kpm-susfs.img of=$PART bs=65536"
-rsh "sync"
-rsh "dd if=$PART of=/data/local/tmp/k_readback_kpm.img bs=65536 && chmod 644 /data/local/tmp/k_readback_kpm.img"
-"$ADB" pull /data/local/tmp/k_readback_kpm.img "$HOME/rne-rebuild-flash/k_readback_kpm.img"
-shasum -a 256 "$HOME/rne-rebuild-flash/k_readback_kpm.img"          # 必须等于 $EXPECT
-
-# 4) 只有回读哈希一致才重启
-"$ADB" reboot
-```
+不提供手动 `dd` 写入或重启命令，避免复制命令时绕过大小、哈希和分区路径硬校验。只使用上面的 `flash_kernel_rne.sh`；脚本失败或回读校验未通过时，停止操作并使用已保存的恢复方案，不要重启。
 
 ## 四、刷入后的验收与诊断
 
-重启后等待 `sys.boot_completed=1`，可先跑自动只读验收脚本（报告保存到 `~/rne-rebuild-flash/postflash_<时间>.txt`；加 `--with-hello` 会额外推送并加载 `hello.kpm` 做 KPM 冒烟）：
+`preflight_rne.sh` 将 kernel 解析路径必须严格等于 `/dev/block/mmcblk0p30`、`net.qtaguid_enabled=1`、`/proc/net/xt_qtaguid/ctrl` 存在，以及备份 SHA-256 等于已知可启动基线 `5abcdad0b1f6a4981deb202af151d736622bc82b1561d59131488de0717d3bce` 作为硬门禁；任何一项不满足均输出 `PREFLIGHT_FAIL` 并退出，不应继续刷写。`postflash_check_rne.sh` 不带参数是默认只读模式；`--with-hello` 会对手机执行 push/load/unload，不属于只读操作。
+
+重启后等待 `sys.boot_completed=1`，默认执行只读验收（仅查询设备并在本地生成报告，不向手机推送或加载模块）。`--with-hello` 是有手机写操作的 KPM 冒烟模式：会推送 `hello.kpm`、加载并卸载模块，且检查卸载命令返回码和卸载后列表；任一失败或模块残留都会使验收失败。报告保存到 `~/rne-rebuild-flash/postflash_<时间>.txt`。
 
 ```bash
 cd /Users/x/code/SukiSU-Ultra/tools/rne-4.4-kpm-susfs/scripts
@@ -159,7 +128,7 @@ adb reboot
 
 ### 场景 2：新内核卡开机/无法启动
 
-- 若 adb 仍在线且 `su -c` 可用，可趁系统未完全崩溃时按场景 1 刷回 qtaguid；`flash_kernel_rne.sh` 要求 `sys.boot_completed=1`，卡开机场景需手动用 `rsh dd` 写回，或先等系统完成启动。
+- 若 adb 仍在线且 `su -c` 可用，先等待系统完成启动后按场景 1 执行安全脚本；本包不再提供绕过 `sys.boot_completed=1` 检查的手动 `dd` 写入命令。
 - 若系统连 adb 都起不来：本机没有 fastboot 刷写权限、原厂 recovery adbd 为 disabled，**脚本无法远程回滚**；使用此前固化的恢复工具包/线下救砖流程恢复原厂 `kernel_stock.img`（SHA-256 `a673eb2f...`），然后可重新尝试已验证的 qtaguid 镜像。
 
 ### 场景 3：只想恢复管理器 APK
